@@ -66,7 +66,8 @@
 
   <script>
     (function () {
-      const STORAGE_KEY = 'casa_purificadores_v6';
+      const STORAGE_KEY = 'casa_purificadores_v7';
+      const SESSION_KEY = 'casa_purificadores_sessao_v7';
 
       const CATEGORIAS_VENDA = [
         { id: 'refis', label: 'Refis', desc: 'Elementos filtrantes e alcalinos' },
@@ -91,10 +92,39 @@
       };
 
       const INITIAL_DB = {
+        adminAuth: {
+          login: 'admin',
+          senha: '1234',
+          nome: 'Administrador (PC)'
+        },
         funcionarios: [
-          { id: 'f-1', nome: 'Lucas Almeida', cargo: 'Atendimento Balcão', celular: '51999112233', ativo: true },
-          { id: 'f-2', nome: 'Ana Paula Costa', cargo: 'Balcão & Oficina', celular: '51998445566', ativo: true },
-          { id: 'f-3', nome: 'Diego Martins', cargo: 'Técnico Externo (Moto)', celular: '51997778899', ativo: true }
+          {
+            id: 'f-1',
+            nome: 'Lucas Almeida',
+            cargo: 'Atendimento Balcão',
+            celular: '51999112233',
+            login: 'lucas.almeida',
+            senha: '1234',
+            ativo: true
+          },
+          {
+            id: 'f-2',
+            nome: 'Ana Paula Costa',
+            cargo: 'Balcão & Oficina',
+            celular: '51998445566',
+            login: 'ana.paula',
+            senha: '1234',
+            ativo: true
+          },
+          {
+            id: 'f-3',
+            nome: 'Diego Martins',
+            cargo: 'Técnico Externo (Moto)',
+            celular: '51997778899',
+            login: 'diego.martins',
+            senha: '1234',
+            ativo: true
+          }
         ],
         produtos: [
           {
@@ -351,16 +381,77 @@
         return JSON.parse(JSON.stringify(obj));
       }
 
+      function slugifyLogin(nome) {
+        const parts = String(nome || '')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, '')
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean);
+        if (!parts.length) return 'operador';
+        if (parts.length === 1) return parts[0];
+        return parts[0] + '.' + parts[parts.length - 1];
+      }
+
+      function generateUniqueLogin(nome, listaFunc) {
+        const base = slugifyLogin(nome);
+        let candidate = base;
+        let counter = 2;
+        while (
+          candidate === 'admin' ||
+          listaFunc.some((f) => String(f.login || '').toLowerCase() === candidate)
+        ) {
+          candidate = base + counter;
+          counter++;
+        }
+        return candidate;
+      }
+
+      function generateAutoPassword() {
+        return String(Math.floor(1000 + Math.random() * 9000));
+      }
+
+      function getAppBaseUrl() {
+        try {
+          return window.location.origin + window.location.pathname;
+        } catch (err) {
+          return 'https://casa-dos-purificadores.vercel.app/';
+        }
+      }
+
+      function getInviteUrl(login) {
+        const base = getAppBaseUrl();
+        const sep = base.includes('?') ? '&' : '?';
+        return base + sep + 'u=' + encodeURIComponent(login || '');
+      }
+
       function loadDb() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
           if (!raw) return cloneData(INITIAL_DB);
           const p = JSON.parse(raw);
+          const funcs =
+            Array.isArray(p.funcionarios) && p.funcionarios.length
+              ? p.funcionarios.map((f, idx) => ({
+                  ...f,
+                  login: f.login || slugifyLogin(f.nome || 'user' + (idx + 1)),
+                  senha: f.senha || '1234',
+                  ativo: f.ativo !== false
+                }))
+              : cloneData(INITIAL_DB.funcionarios);
+
           return {
-            funcionarios:
-              Array.isArray(p.funcionarios) && p.funcionarios.length
-                ? p.funcionarios
-                : cloneData(INITIAL_DB.funcionarios),
+            adminAuth:
+              p.adminAuth && p.adminAuth.login
+                ? {
+                    login: String(p.adminAuth.login),
+                    senha: String(p.adminAuth.senha || '1234'),
+                    nome: String(p.adminAuth.nome || 'Administrador (PC)')
+                  }
+                : cloneData(INITIAL_DB.adminAuth),
+            funcionarios: funcs,
             produtos:
               Array.isArray(p.produtos) && p.produtos.length
                 ? p.produtos
@@ -382,11 +473,66 @@
         }
       }
 
+      function loadSession() {
+        try {
+          const raw = localStorage.getItem(SESSION_KEY);
+          if (!raw) return null;
+          const s = JSON.parse(raw);
+          if (!s || !s.role) return null;
+          return s;
+        } catch (err) {
+          return null;
+        }
+      }
+
+      function saveSession(sessao) {
+        try {
+          if (sessao) {
+            localStorage.setItem(SESSION_KEY, JSON.stringify(sessao));
+          } else {
+            localStorage.removeItem(SESSION_KEY);
+          }
+        } catch (err) {
+          // Ignora falha de storage
+        }
+      }
+
+      function getPrefillFromUrl() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const u = params.get('u');
+          return u ? String(u).trim() : '';
+        } catch (err) {
+          return '';
+        }
+      }
+
+      const prefillUser = getPrefillFromUrl();
+      const loadedDb = loadDb();
+      const loadedSession = loadSession();
+
+      let validSession = null;
+      if (loadedSession) {
+        if (loadedSession.role === 'admin') {
+          validSession = { role: 'admin', nome: loadedDb.adminAuth.nome };
+        } else if (loadedSession.role === 'funcionario') {
+          const found = loadedDb.funcionarios.find(
+            (f) => f.id === loadedSession.id && f.ativo !== false
+          );
+          if (found) {
+            validSession = { role: 'funcionario', id: found.id, nome: found.nome };
+          }
+        }
+      }
+
       const state = {
-        db: loadDb(),
-        modo: 'mobile',
-        funcionarioAtivo: '',
-        badgePc: 0,
+        db: loadedDb,
+        sessao: validSession,
+        loginTab: prefillUser ? 'funcionario' : 'funcionario',
+        loginUsuarioInput: prefillUser || '',
+        loginErro: '',
+        showPassModal: false,
+        inviteModal: null,
         mobileScreen: 'home',
         categoriaVenda: 'refis',
         carrinho: [],
@@ -414,8 +560,17 @@
         toast: ''
       };
 
-      const ativosIniciais = state.db.funcionarios.filter((f) => f.ativo !== false);
-      state.funcionarioAtivo = ativosIniciais[0] ? ativosIniciais[0].nome : 'Lucas Almeida';
+      function getCurrentFuncionario() {
+        if (!state.sessao || state.sessao.role !== 'funcionario') return null;
+        return state.db.funcionarios.find((f) => f.id === state.sessao.id) || null;
+      }
+
+      function getOperadorNome() {
+        if (!state.sessao) return 'Operador';
+        if (state.sessao.role === 'admin') return state.db.adminAuth.nome || 'Administrador (PC)';
+        const f = getCurrentFuncionario();
+        return f ? f.nome : state.sessao.nome || 'Funcionário';
+      }
 
       let toastTimer = null;
       function notify(msg) {
@@ -432,7 +587,7 @@
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state.db));
         } catch (err) {
-          // Mantém estado em memória caso cota exceda
+          // Mantém estado em memória
         }
       }
 
@@ -442,7 +597,7 @@
           hora: new Date().toISOString(),
           tipo,
           acao,
-          responsavel: responsavel || state.funcionarioAtivo || 'Sistema',
+          responsavel: responsavel || getOperadorNome(),
           detalhe
         });
         state.db.auditoria = state.db.auditoria.slice(0, 60);
@@ -457,7 +612,6 @@
           metodo
         });
         state.db.alertasAoVivo = state.db.alertasAoVivo.slice(0, 40);
-        if (state.modo !== 'pc') state.badgePc += 1;
       }
 
       function calcPrazos(cat) {
@@ -595,24 +749,80 @@
       }
 
       // ======================================================================
-      // RENDERIZAÇÃO MODO CELULAR (FUNCIONÁRIO)
+      // TELA DE LOGIN (PC ADMIN OU CELULAR FUNCIONÁRIO)
+      // ======================================================================
+      function renderLogin() {
+        const isPc = state.loginTab === 'admin';
+        const erroHtml = state.loginErro
+          ? '<div class="bg-red-50 border border-red-200 text-red-700 text-xs font-bold px-3 py-2.5 rounded-xl">' +
+            esc(state.loginErro) +
+            '</div>'
+          : '';
+
+        const dicaAcesso = isPc
+          ? '<div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-[11px] text-slate-600">' +
+            'Acesso inicial PC Admin: usuário <strong>' +
+            esc(state.db.adminAuth.login) +
+            '</strong> • senha <strong>' +
+            esc(state.db.adminAuth.senha) +
+            '</strong>' +
+            '</div>'
+          : '<div class="bg-blue-50/70 border border-blue-200 rounded-xl p-2.5 text-[11px] text-slate-700">' +
+            'Use o <strong>usuário e senha</strong> gerados pelo Administrador no PC.' +
+            '</div>';
+
+        return (
+          '<div class="min-h-screen bg-slate-900 flex items-center justify-center p-4">' +
+          '<div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200">' +
+          '<div class="p-6 pb-4 bg-slate-50 border-b border-slate-200 flex flex-col items-center text-center">' +
+          brandLogoHtml(false) +
+          '<p class="text-xs text-slate-500 mt-3">Selecione o perfil de acesso para entrar</p>' +
+          '</div>' +
+          '<div class="p-6 space-y-4">' +
+          '<div class="grid grid-cols-2 gap-2 bg-slate-100 p-1.5 rounded-2xl">' +
+          '<button type="button" data-action="set-login-tab" data-tab="funcionario" class="py-2.5 px-3 rounded-xl text-xs font-black transition cursor-pointer ' +
+          (!isPc ? 'bg-[#84BD41] text-slate-950 shadow-2xs' : 'text-slate-600 hover:text-slate-900') +
+          '">Celular (Funcionário)</button>' +
+          '<button type="button" data-action="set-login-tab" data-tab="admin" class="py-2.5 px-3 rounded-xl text-xs font-black transition cursor-pointer ' +
+          (isPc ? 'bg-[#1B75BC] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900') +
+          '">PC (Administrador)</button>' +
+          '</div>' +
+          erroHtml +
+          '<form id="form-login" class="space-y-3">' +
+          '<div>' +
+          '<label class="text-xs font-bold text-slate-700 block mb-1">' +
+          (isPc ? 'Login do Administrador *' : 'Login do Funcionário *') +
+          '</label>' +
+          '<input id="input-login-user" name="login" type="text" required autocomplete="username" placeholder="' +
+          (isPc ? 'admin' : 'Ex: lucas.almeida') +
+          '" value="' +
+          esc(state.loginUsuarioInput) +
+          '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"/>' +
+          '</div>' +
+          '<div>' +
+          '<label class="text-xs font-bold text-slate-700 block mb-1">Senha *</label>' +
+          '<input name="senha" type="password" required autocomplete="current-password" placeholder="••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"/>' +
+          '</div>' +
+          '<button type="submit" class="w-full py-3.5 px-4 rounded-2xl text-xs font-black shadow cursor-pointer ' +
+          (isPc
+            ? 'bg-[#1B75BC] hover:bg-[#155d96] text-white'
+            : 'bg-[#84BD41] hover:bg-[#73a836] text-slate-950') +
+          '">' +
+          (isPc ? 'Entrar no Painel PC (Admin)' : 'Entrar no Aplicativo do Funcionário') +
+          '</button>' +
+          '</form>' +
+          dicaAcesso +
+          '</div>' +
+          '</div>' +
+          '</div>'
+        );
+      }
+
+      // ======================================================================
+      // RENDERIZAÇÃO MODO CELULAR (FUNCIONÁRIO LOGADO)
       // ======================================================================
       function renderMobile() {
-        const ativos = state.db.funcionarios.filter((f) => f.ativo !== false);
-        const listaFunc = ativos.length ? ativos : state.db.funcionarios;
-        const funcOpts = listaFunc
-          .map(
-            (f) =>
-              '<option value="' +
-              esc(f.nome) +
-              '"' +
-              (f.nome === state.funcionarioAtivo ? ' selected' : '') +
-              '>' +
-              esc(f.nome) +
-              '</option>'
-          )
-          .join('');
-
+        const operadorNome = getOperadorNome();
         let bodyHtml = '';
 
         if (state.mobileScreen === 'home') {
@@ -620,8 +830,8 @@
             '<div class="space-y-3.5 py-1">' +
             '<div>' +
             '<h1 class="text-lg font-black text-slate-900">Atendimento da Loja</h1>' +
-            '<p class="text-xs text-slate-500">Operador: <strong>' +
-            esc(state.funcionarioAtivo) +
+            '<p class="text-xs text-slate-500">Operador logado: <strong>' +
+            esc(operadorNome) +
             '</strong></p>' +
             '</div>' +
             '<div class="grid grid-cols-1 gap-3.5">' +
@@ -1202,18 +1412,21 @@
           .join('');
 
         return (
-          '<div class="flex-1 flex items-center justify-center p-3 sm:p-6">' +
-          '<div class="w-full max-w-[430px] min-h-[730px] bg-slate-50 rounded-[2rem] border-[6px] border-slate-900 shadow-2xl flex flex-col overflow-hidden">' +
+          '<div class="flex-1 flex items-center justify-center p-2 sm:p-5">' +
+          '<div class="w-full max-w-[430px] min-h-[750px] bg-slate-50 rounded-[2rem] border-[6px] border-slate-900 shadow-2xl flex flex-col overflow-hidden">' +
           '<div class="bg-white px-4 py-3 border-b border-slate-200 space-y-2">' +
           '<div class="flex items-center justify-between gap-2">' +
           brandLogoHtml(true) +
-          '<select id="select-funcionario-mobile" class="text-[11px] font-bold bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-slate-800 max-w-[155px]">' +
-          funcOpts +
-          '</select>' +
+          '<div class="flex items-center gap-1.5">' +
+          '<button type="button" data-action="open-pass-modal" class="text-[10px] font-extrabold bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg cursor-pointer">Alterar Senha</button>' +
+          '<button type="button" data-action="logout" class="text-[10px] font-extrabold bg-red-50 hover:bg-red-100 text-red-700 px-2.5 py-1.5 rounded-lg cursor-pointer">Sair</button>' +
+          '</div>' +
           '</div>' +
           '<div class="flex items-center justify-between text-[11px]">' +
-          '<button type="button" data-action="go-mobile" data-screen="home" class="font-extrabold text-[#1B75BC] hover:underline cursor-pointer">⌂ Tela Inicial (3 Botões)</button>' +
-          '<span class="text-emerald-700 font-semibold">● Online</span>' +
+          '<button type="button" data-action="go-mobile" data-screen="home" class="font-extrabold text-[#1B75BC] hover:underline cursor-pointer">⌂ Tela Inicial</button>' +
+          '<span class="text-slate-700 font-bold">● ' +
+          esc(operadorNome) +
+          '</span>' +
           '</div>' +
           '</div>' +
           '<div class="flex-1 overflow-y-auto p-4 space-y-4">' +
@@ -1228,7 +1441,7 @@
       }
 
       // ======================================================================
-      // RENDERIZAÇÃO MODO PC (ADMIN - ACESSO TOTAL)
+      // RENDERIZAÇÃO MODO PC (ADMIN LOGADO)
       // ======================================================================
       function renderPc() {
         const tabs = [
@@ -1236,7 +1449,7 @@
           { id: 'produtos', label: 'Produtos & Preços (' + state.db.produtos.length + ')' },
           { id: 'visitas', label: 'Agendar Visitas (' + state.db.visitas.length + ')' },
           { id: 'oficina', label: 'Oficina & OS (' + state.db.ordensServico.length + ')' },
-          { id: 'funcionarios', label: 'Funcionários (' + state.db.funcionarios.length + ')' },
+          { id: 'funcionarios', label: 'Funcionários & Senhas (' + state.db.funcionarios.length + ')' },
           { id: 'auditoria', label: 'Auditoria / Quem Fez' }
         ]
           .map(
@@ -1687,6 +1900,14 @@
                 (f.ativo !== false ? 'ATIVO' : 'INATIVO') +
                 '</span>' +
                 '</div>' +
+                '<div class="bg-slate-900 text-white rounded-xl p-2.5 space-y-1 text-xs">' +
+                '<div class="flex justify-between"><span class="text-slate-400">Login:</span><strong class="font-mono text-[#84BD41]">' +
+                esc(f.login) +
+                '</strong></div>' +
+                '<div class="flex justify-between"><span class="text-slate-400">Senha atual:</span><strong class="font-mono text-amber-300">' +
+                esc(f.senha) +
+                '</strong></div>' +
+                '</div>' +
                 '<div class="grid grid-cols-4 gap-1.5 text-center bg-slate-50 p-2 rounded-xl text-[11px]">' +
                 '<div><div class="font-black text-[#1B75BC]">' +
                 vendasF.length +
@@ -1704,31 +1925,37 @@
                 '<div class="text-xs font-bold text-slate-700">Volume vendido: <span class="text-emerald-700 font-black">' +
                 brl(totalV) +
                 '</span></div>' +
-                '<div class="flex gap-2">' +
-                '<button type="button" data-action="use-func-mobile" data-nome="' +
-                esc(f.nome) +
-                '" class="flex-1 bg-[#1B75BC] text-white text-[11px] font-bold py-1.5 rounded-xl cursor-pointer">Usar no Celular</button>' +
+                '<div class="grid grid-cols-2 gap-1.5">' +
+                '<button type="button" data-action="open-invite" data-id="' +
+                f.id +
+                '" class="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold py-2 rounded-xl cursor-pointer">Link / WhatsApp</button>' +
+                '<button type="button" data-action="reset-func-pass" data-id="' +
+                f.id +
+                '" class="bg-blue-50 hover:bg-blue-100 text-[#1B75BC] text-[11px] font-bold py-2 rounded-xl cursor-pointer">Nova Senha</button>' +
+                '</div>' +
                 '<button type="button" data-action="toggle-func" data-id="' +
                 f.id +
-                '" class="bg-slate-100 text-slate-700 text-[11px] font-bold px-3 py-1.5 rounded-xl cursor-pointer">' +
-                (f.ativo !== false ? 'Desativar' : 'Ativar') +
+                '" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold py-1.5 rounded-xl cursor-pointer">' +
+                (f.ativo !== false ? 'Desativar Acesso' : 'Reativar Acesso') +
                 '</button>' +
-                '</div>' +
                 '</div>'
               );
             })
             .join('');
 
           content =
+            '<div class="flex flex-wrap items-center justify-between gap-2">' +
             '<div>' +
-            '<h1 class="text-xl font-black text-slate-900">Perfis de Funcionários</h1>' +
-            '<p class="text-xs text-slate-500">Crie perfis para sua equipe e acompanhe produtividade individual</p>' +
+            '<h1 class="text-xl font-black text-slate-900">Equipe, Senhas e Links de Acesso</h1>' +
+            '<p class="text-xs text-slate-500">Crie contas com login/senha automáticos, veja as senhas atuais e envie o link para o celular</p>' +
+            '</div>' +
+            '<button type="button" data-action="open-pass-modal" class="bg-slate-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer">Alterar Minha Senha (Admin)</button>' +
             '</div>' +
             '<form id="form-novo-func" class="bg-slate-50 p-4 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-2.5 items-end">' +
             '<div><label class="text-[11px] font-bold text-slate-700 block mb-1">Nome Completo *</label><input name="nome" type="text" required placeholder="Ex: Carlos Henrique" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div>' +
             '<div><label class="text-[11px] font-bold text-slate-700 block mb-1">Função / Cargo *</label><input name="cargo" type="text" required placeholder="Ex: Balcão / Técnico" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div>' +
-            '<div><label class="text-[11px] font-bold text-slate-700 block mb-1">Celular</label><input name="celular" type="tel" placeholder="(51) 99999-9999" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div>' +
-            '<div><button type="submit" class="w-full bg-[#1B75BC] text-white font-extrabold text-xs py-2.5 px-3 rounded-xl cursor-pointer">+ Criar Perfil</button></div>' +
+            '<div><label class="text-[11px] font-bold text-slate-700 block mb-1">WhatsApp / Celular</label><input name="celular" type="tel" placeholder="(51) 99999-9999" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div>' +
+            '<div><button type="submit" class="w-full bg-[#1B75BC] hover:bg-[#155d96] text-white font-extrabold text-xs py-2.5 px-3 rounded-xl cursor-pointer">+ Criar Conta e Gerar Link</button></div>' +
             '</form>' +
             '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' +
             cardsFunc +
@@ -1814,10 +2041,77 @@
       }
 
       // ======================================================================
-      // MODAIS (COMPROVANTES, EDIÇÃO/EXCLUSÃO DE PRODUTO, ORÇAMENTO, WHATSAPP)
+      // MODAIS (CONVITE LINK/SENHA, ALTERAR SENHA, COMPROVANTES, PRODUTOS, OS)
       // ======================================================================
       function renderModals() {
         let html = '';
+
+        if (state.inviteModal) {
+          const inv = state.inviteModal;
+          html +=
+            '<div class="fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4 no-print">' +
+            '<div class="bg-white rounded-2xl max-w-md w-full overflow-hidden shadow-2xl">' +
+            '<div class="bg-[#1B75BC] text-white px-4 py-3 flex items-center justify-between">' +
+            '<span class="font-black text-sm">Acesso Gerado — ' +
+            esc(inv.nome) +
+            '</span>' +
+            '<button type="button" data-action="close-modals" class="font-black px-2 cursor-pointer">✕</button>' +
+            '</div>' +
+            '<div class="p-4 space-y-3 text-xs">' +
+            '<div class="bg-slate-900 text-white rounded-xl p-3 space-y-1.5">' +
+            '<div class="flex justify-between"><span class="text-slate-400">Link de Acesso:</span></div>' +
+            '<div class="font-mono text-[11px] text-sky-300 break-all">' +
+            esc(inv.link) +
+            '</div>' +
+            '<div class="pt-1 border-t border-slate-700 flex justify-between"><span class="text-slate-400">Login:</span><strong class="font-mono text-[#84BD41]">' +
+            esc(inv.login) +
+            '</strong></div>' +
+            '<div class="flex justify-between"><span class="text-slate-400">Senha:</span><strong class="font-mono text-amber-300">' +
+            esc(inv.senha) +
+            '</strong></div>' +
+            '</div>' +
+            '<div class="space-y-1">' +
+            '<div class="font-bold text-slate-700">Mensagem pronta para enviar ao funcionário:</div>' +
+            '<pre class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-[11px] whitespace-pre-wrap font-mono text-slate-800">' +
+            esc(inv.mensagem) +
+            '</pre>' +
+            '</div>' +
+            '<div class="grid grid-cols-2 gap-2">' +
+            '<button type="button" data-action="copy-invite-link" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl cursor-pointer">Copiar Só o Link</button>' +
+            '<button type="button" data-action="copy-invite-msg" class="bg-[#1B75BC] hover:bg-[#155d96] text-white font-bold py-2.5 rounded-xl cursor-pointer">Copiar Tudo</button>' +
+            '</div>' +
+            '<a href="' +
+            esc(inv.whatsUrl) +
+            '" target="_blank" rel="noopener noreferrer" class="block w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black py-3 rounded-xl text-center">Enviar Acesso pelo WhatsApp</a>' +
+            '</div>' +
+            '</div>' +
+            '</div>';
+        }
+
+        if (state.showPassModal && state.sessao) {
+          const isAdmin = state.sessao.role === 'admin';
+          const titulo = isAdmin ? 'Alterar Senha do Administrador (PC)' : 'Alterar Minha Senha de Acesso';
+          html +=
+            '<div class="fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4 no-print">' +
+            '<form id="form-change-pass" class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-2xl">' +
+            '<div class="flex items-center justify-between">' +
+            '<h3 class="font-black text-sm text-slate-900">' +
+            titulo +
+            '</h3>' +
+            '<button type="button" data-action="close-modals" class="text-slate-500 font-black px-2 cursor-pointer">✕</button>' +
+            '</div>' +
+            '<div>' +
+            '<label class="text-xs font-bold text-slate-700 block mb-1">Nova Senha *</label>' +
+            '<input name="novaSenha" type="text" required minlength="4" placeholder="Digite a nova senha" class="w-full p-2.5 rounded-xl border border-slate-300 text-sm font-bold"/>' +
+            '</div>' +
+            '<div>' +
+            '<label class="text-xs font-bold text-slate-700 block mb-1">Confirmar Nova Senha *</label>' +
+            '<input name="confirmaSenha" type="text" required minlength="4" placeholder="Repita a nova senha" class="w-full p-2.5 rounded-xl border border-slate-300 text-sm font-bold"/>' +
+            '</div>' +
+            '<button type="submit" class="w-full bg-[#1B75BC] hover:bg-[#155d96] text-white font-black py-2.5 rounded-xl text-xs cursor-pointer">Salvar Nova Senha</button>' +
+            '</form>' +
+            '</div>';
+        }
 
         if (state.reciboOsId) {
           const os = state.db.ordensServico.find((o) => o.id === state.reciboOsId);
@@ -2143,44 +2437,68 @@
         const root = document.getElementById('root');
         if (!root) return;
 
-        const badge =
-          state.badgePc > 0 && state.modo !== 'pc'
-            ? '<span class="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-[11px] font-black bg-amber-400 text-slate-950">' +
-              state.badgePc +
-              '</span>'
-            : '';
-
         const toastHtml = state.toast
           ? '<div class="fixed bottom-4 right-4 z-50 bg-slate-900 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-xl border border-slate-700 no-print">✓ ' +
             esc(state.toast) +
             '</div>'
           : '';
 
+        if (!state.sessao) {
+          root.innerHTML = renderLogin() + toastHtml;
+          return;
+        }
+
+        const isAdmin = state.sessao.role === 'admin';
+        const headerHtml = isAdmin
+          ? '<header class="bg-slate-900 text-white px-4 py-2.5 sticky top-0 z-30 shadow no-print">' +
+            '<div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">' +
+            '<span class="text-xs font-bold text-slate-300">Casa dos Purificadores • Painel Administrador (PC)</span>' +
+            '<div class="flex items-center gap-2">' +
+            '<span class="text-[11px] font-semibold text-emerald-400">● ' +
+            esc(state.db.adminAuth.nome) +
+            '</span>' +
+            '<button type="button" data-action="logout" class="bg-red-600 hover:bg-red-700 text-white font-bold text-xs px-3 py-1.5 rounded-lg cursor-pointer">Sair do Sistema</button>' +
+            '</div>' +
+            '</div>' +
+            '</header>'
+          : '';
+
         root.innerHTML =
           '<div class="min-h-screen bg-slate-100 text-slate-800 flex flex-col">' +
-          '<header class="bg-slate-900 text-white px-4 py-2.5 sticky top-0 z-30 shadow no-print">' +
-          '<div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">' +
-          '<div class="flex items-center gap-2">' +
-          '<span class="text-xs font-bold text-slate-300">Casa dos Purificadores • Sistema de Gestão</span>' +
-          '</div>' +
-          '<div class="flex items-center gap-1.5 bg-slate-800 p-1 rounded-xl border border-slate-700">' +
-          '<button type="button" data-action="set-modo" data-modo="mobile" class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ' +
-          (state.modo === 'mobile' ? 'bg-[#84BD41] text-slate-950' : 'text-slate-300 hover:text-white') +
-          '">Modo Celular (Funcionário)</button>' +
-          '<button type="button" data-action="set-modo" data-modo="pc" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer ' +
-          (state.modo === 'pc' ? 'bg-[#1B75BC] text-white' : 'text-slate-300 hover:text-white') +
-          '">Modo PC (Admin) ' +
-          badge +
-          '</button>' +
-          '</div>' +
-          '</div>' +
-          '</header>' +
+          headerHtml +
           toastHtml +
           '<main class="flex-1 flex flex-col">' +
-          (state.modo === 'mobile' ? renderMobile() : renderPc()) +
+          (isAdmin ? renderPc() : renderMobile()) +
           '</main>' +
           renderModals() +
           '</div>';
+      }
+
+      function openFuncionarioInvite(func) {
+        if (!func) return;
+        const link = getInviteUrl(func.login);
+        const mensagem =
+          'Olá ' +
+          func.nome +
+          '! Seu acesso ao aplicativo da Casa dos Purificadores foi criado:\n' +
+          'Link: ' +
+          link +
+          '\n' +
+          'Login: ' +
+          func.login +
+          '\n' +
+          'Senha: ' +
+          func.senha;
+        const cleanPhone = String(func.celular || '').replace(/\D/g, '');
+        const waBase = cleanPhone ? 'https://wa.me/55' + cleanPhone : 'https://wa.me/';
+        state.inviteModal = {
+          nome: func.nome,
+          login: func.login,
+          senha: func.senha,
+          link,
+          mensagem,
+          whatsUrl: waBase + '?text=' + encodeURIComponent(mensagem)
+        };
       }
 
       // ======================================================================
@@ -2190,10 +2508,7 @@
         const target = e.target;
         if (!(target instanceof HTMLElement)) return;
 
-        if (target.id === 'select-funcionario-mobile') {
-          state.funcionarioAtivo = target.value;
-          notify('Operador ativo: ' + state.funcionarioAtivo);
-        } else if (target.id === 'input-fotos-os') {
+        if (target.id === 'input-fotos-os') {
           const files = Array.from(target.files || []).slice(0, 4);
           files.forEach((file) => {
             if (!file.type.startsWith('image/')) return;
@@ -2223,8 +2538,11 @@
 
       document.addEventListener('input', function (e) {
         const target = e.target;
-        if (target instanceof HTMLInputElement && target.id === 'input-cliente-venda') {
+        if (!(target instanceof HTMLInputElement)) return;
+        if (target.id === 'input-cliente-venda') {
           state.clienteVenda = target.value;
+        } else if (target.id === 'input-login-user') {
+          state.loginUsuarioInput = target.value;
         }
       });
 
@@ -2234,7 +2552,84 @@
         e.preventDefault();
         const fd = new FormData(form);
 
-        if (form.id === 'form-nova-os') {
+        if (form.id === 'form-login') {
+          const loginDigitado = String(fd.get('login') || '').trim().toLowerCase();
+          const senhaDigitada = String(fd.get('senha') || '').trim();
+          state.loginUsuarioInput = String(fd.get('login') || '').trim();
+
+          if (state.loginTab === 'admin') {
+            if (
+              loginDigitado === String(state.db.adminAuth.login || '').toLowerCase() &&
+              senhaDigitada === String(state.db.adminAuth.senha || '')
+            ) {
+              state.sessao = { role: 'admin', nome: state.db.adminAuth.nome };
+              state.loginErro = '';
+              state.pcTab = 'dashboard';
+              saveSession(state.sessao);
+              render();
+              notify('Bem-vindo ao Painel Administrador (PC)!');
+            } else {
+              state.loginErro = 'Login ou senha do Administrador inválidos.';
+              render();
+            }
+          } else {
+            const func = state.db.funcionarios.find(
+              (f) => String(f.login || '').toLowerCase() === loginDigitado
+            );
+            if (!func) {
+              state.loginErro = 'Usuário não encontrado. Verifique com o Administrador.';
+              render();
+            } else if (func.ativo === false) {
+              state.loginErro = 'Este acesso está desativado. Fale com o Administrador.';
+              render();
+            } else if (String(func.senha || '') !== senhaDigitada) {
+              state.loginErro = 'Senha incorreta.';
+              render();
+            } else {
+              state.sessao = { role: 'funcionario', id: func.id, nome: func.nome };
+              state.loginErro = '';
+              state.mobileScreen = 'home';
+              saveSession(state.sessao);
+              render();
+              notify('Bem-vindo, ' + func.nome + '!');
+            }
+          }
+        } else if (form.id === 'form-change-pass') {
+          const nova = String(fd.get('novaSenha') || '').trim();
+          const conf = String(fd.get('confirmaSenha') || '').trim();
+          if (nova.length < 4) {
+            notify('A senha deve ter pelo menos 4 caracteres.');
+            return;
+          }
+          if (nova !== conf) {
+            notify('As senhas digitadas não conferem.');
+            return;
+          }
+          if (state.sessao && state.sessao.role === 'admin') {
+            state.db.adminAuth.senha = nova;
+            addAudit('equipe', 'ALTEROU SENHA ADMIN', 'Administrador (PC)', 'Senha do PC Admin atualizada');
+            saveDb();
+            state.showPassModal = false;
+            render();
+            notify('Senha do Administrador atualizada!');
+          } else if (state.sessao && state.sessao.role === 'funcionario') {
+            const func = getCurrentFuncionario();
+            if (func) {
+              func.senha = nova;
+              addAudit(
+                'equipe',
+                'ALTEROU PRÓPRIA SENHA',
+                func.nome,
+                'Funcionário atualizou sua senha de acesso'
+              );
+              saveDb();
+              state.showPassModal = false;
+              render();
+              notify('Sua senha foi alterada com sucesso!');
+            }
+          }
+        } else if (form.id === 'form-nova-os') {
+          const operador = getOperadorNome();
           const clienteNome = String(fd.get('clienteNome') || '').trim();
           const clienteWhatsapp = String(fd.get('clienteWhatsapp') || '').replace(/\D/g, '');
           const modelo = String(fd.get('modelo') || '').trim();
@@ -2259,28 +2654,19 @@
             prazoEntregaTexto: prz.repTexto,
             dataEntrada: new Date().toISOString(),
             dataEntrega: null,
-            recebidoPor: state.funcionarioAtivo,
+            recebidoPor: operador,
             entreguePor: null
           };
 
           state.db.ordensServico.unshift(novaOs);
-          addAudit(
-            'oficina',
-            'RECEBEU APARELHO',
-            state.funcionarioAtivo,
-            num + ' • ' + modelo + ' (' + clienteNome + ')'
-          );
-          pushPcAlert(
-            'Entrada Oficina • ' + num,
-            modelo + ' (' + clienteNome + ') • Recebeu: ' + state.funcionarioAtivo,
-            'OS'
-          );
+          addAudit('oficina', 'RECEBEU APARELHO', operador, num + ' • ' + modelo + ' (' + clienteNome + ')');
+          pushPcAlert('Entrada Oficina • ' + num, modelo + ' (' + clienteNome + ') • Recebeu: ' + operador, 'OS');
           state.fotosOs = [];
           state.mobileScreen = 'oficina';
           state.reciboOsId = novaOs.id;
           saveDb();
           render();
-          notify(num + ' gerada por ' + state.funcionarioAtivo + '!');
+          notify(num + ' gerada por ' + operador + '!');
         } else if (form.id === 'form-novo-produto') {
           const nome = String(fd.get('nome') || '').trim();
           const categoria = String(fd.get('categoria') || 'refis');
@@ -2310,7 +2696,7 @@
           );
           saveDb();
           render();
-          notify('Produto "' + nome + '" lançado e já visível na aba de vendas!');
+          notify('Produto "' + nome + '" lançado!');
         } else if (form.id === 'form-edit-produto') {
           const id = form.dataset.id;
           const nome = String(fd.get('nome') || '').trim();
@@ -2354,7 +2740,7 @@
           const data = String(fd.get('data') || '');
           const horario = String(fd.get('horario') || '');
           const valorServico = parseFloat(String(fd.get('valorServico') || '0')) || 0;
-          const tecnico = String(fd.get('tecnicoResponsavel') || state.funcionarioAtivo);
+          const tecnico = String(fd.get('tecnicoResponsavel') || '');
           const obs = String(fd.get('observacoes') || '').trim();
           if (!clienteNome || !endereco || !tipoServico) return;
 
@@ -2385,24 +2771,36 @@
           );
           saveDb();
           render();
-          notify(numeroOs + ' agendada e enviada para o celular de ' + tecnico + '!');
+          notify(numeroOs + ' agendada para ' + tecnico + '!');
         } else if (form.id === 'form-novo-func') {
           const nome = String(fd.get('nome') || '').trim();
           const cargo = String(fd.get('cargo') || '').trim();
           const celular = String(fd.get('celular') || '').replace(/\D/g, '');
           if (!nome || !cargo) return;
 
-          state.db.funcionarios.push({
+          const loginGerado = generateUniqueLogin(nome, state.db.funcionarios);
+          const senhaGerada = generateAutoPassword();
+          const novoFunc = {
             id: 'f-' + Date.now(),
             nome,
             cargo,
             celular,
+            login: loginGerado,
+            senha: senhaGerada,
             ativo: true
-          });
-          addAudit('equipe', 'CRIOU FUNCIONÁRIO', 'Administrador (PC)', nome + ' (' + cargo + ')');
+          };
+
+          state.db.funcionarios.push(novoFunc);
+          addAudit(
+            'equipe',
+            'CRIOU FUNCIONÁRIO',
+            'Administrador (PC)',
+            nome + ' (' + cargo + ') • Login: ' + loginGerado
+          );
           saveDb();
+          openFuncionarioInvite(novoFunc);
           render();
-          notify('Perfil de ' + nome + ' criado!');
+          notify('Conta criada para ' + nome + '!');
         } else if (form.id === 'form-edit-orc') {
           const id = form.dataset.id;
           const laudo = String(fd.get('laudoTecnico') || '').trim();
@@ -2430,10 +2828,60 @@
         const act = el.getAttribute('data-action');
         const id = el.getAttribute('data-id');
 
-        if (act === 'set-modo') {
-          state.modo = el.getAttribute('data-modo') || 'mobile';
-          if (state.modo === 'pc') state.badgePc = 0;
+        if (act === 'set-login-tab') {
+          state.loginTab = el.getAttribute('data-tab') || 'funcionario';
+          state.loginErro = '';
           render();
+        } else if (act === 'logout') {
+          state.sessao = null;
+          state.carrinho = [];
+          state.checkout = false;
+          state.visitaPagamentoId = null;
+          saveSession(null);
+          render();
+          notify('Você saiu do sistema.');
+        } else if (act === 'open-pass-modal') {
+          state.showPassModal = true;
+          render();
+        } else if (act === 'open-invite') {
+          const f = state.db.funcionarios.find((item) => item.id === id);
+          if (f) {
+            openFuncionarioInvite(f);
+            render();
+          }
+        } else if (act === 'copy-invite-link') {
+          if (state.inviteModal) {
+            try {
+              if (navigator.clipboard) navigator.clipboard.writeText(state.inviteModal.link);
+            } catch (err) {
+              // Ignora bloqueio de clipboard
+            }
+            notify('Link copiado!');
+          }
+        } else if (act === 'copy-invite-msg') {
+          if (state.inviteModal) {
+            try {
+              if (navigator.clipboard) navigator.clipboard.writeText(state.inviteModal.mensagem);
+            } catch (err) {
+              // Ignora bloqueio de clipboard
+            }
+            notify('Link, login e senha copiados!');
+          }
+        } else if (act === 'reset-func-pass') {
+          const f = state.db.funcionarios.find((item) => item.id === id);
+          if (f) {
+            f.senha = generateAutoPassword();
+            addAudit(
+              'equipe',
+              'GEROU NOVA SENHA',
+              'Administrador (PC)',
+              'Nova senha gerada para ' + f.nome
+            );
+            saveDb();
+            openFuncionarioInvite(f);
+            render();
+            notify('Nova senha gerada para ' + f.nome + '!');
+          }
         } else if (act === 'go-mobile') {
           state.mobileScreen = el.getAttribute('data-screen') || 'home';
           state.checkout = false;
@@ -2473,13 +2921,14 @@
           render();
         } else if (act === 'confirm-venda') {
           if (!state.carrinho.length) return;
+          const operador = getOperadorNome();
           const total = state.carrinho.reduce((a, b) => a + b.precoVenda * b.qtd, 0);
           const cod = 'VND-000' + (state.db.vendas.length + 1);
           const novaVenda = {
             id: 'vnd-' + Date.now(),
             codigo: cod,
             data: new Date().toISOString(),
-            vendedor: state.funcionarioAtivo,
+            vendedor: operador,
             clienteNome: state.clienteVenda.trim(),
             formaPagamento: state.metodoVenda,
             valorTotal: total,
@@ -2500,17 +2949,8 @@
 
           const mLabel = METODO_PAGAMENTO_LABEL[state.metodoVenda] || state.metodoVenda.toUpperCase();
           const resumo = novaVenda.itens.map((i) => i.qtd + 'x ' + i.nome).join(', ');
-          addAudit(
-            'venda',
-            'VENDEU',
-            state.funcionarioAtivo,
-            cod + ' • ' + resumo + ' • ' + brl(total) + ' (' + mLabel + ')'
-          );
-          pushPcAlert(
-            'Venda Balcão (' + cod + ') • ' + brl(total),
-            resumo + ' • Vendeu: ' + state.funcionarioAtivo,
-            mLabel
-          );
+          addAudit('venda', 'VENDEU', operador, cod + ' • ' + resumo + ' • ' + brl(total) + ' (' + mLabel + ')');
+          pushPcAlert('Venda Balcão (' + cod + ') • ' + brl(total), resumo + ' • Vendeu: ' + operador, mLabel);
 
           state.carrinho = [];
           state.clienteVenda = '';
@@ -2519,12 +2959,12 @@
           state.reciboVendaId = novaVenda.id;
           saveDb();
           render();
-          notify('Venda ' + cod + ' concluída por ' + state.funcionarioAtivo + '!');
+          notify('Venda ' + cod + ' concluída por ' + operador + '!');
         } else if (act === 'set-cat-os') {
           state.categoriaOs = el.getAttribute('data-cat') || 'eletronico';
           render();
         } else if (act === 'baixar-os' || act === 'baixar-os-pc') {
-          const resp = act === 'baixar-os-pc' ? 'Administrador (PC)' : state.funcionarioAtivo;
+          const resp = act === 'baixar-os-pc' ? 'Administrador (PC)' : getOperadorNome();
           const alvo = state.db.ordensServico.find((o) => o.id === id);
           if (!alvo) return;
           state.db.ordensServico = state.db.ordensServico.map((o) =>
@@ -2593,6 +3033,7 @@
           state.metodoExterno = el.getAttribute('data-metodo') || 'pix';
           render();
         } else if (act === 'confirm-pgto-ext') {
+          const operador = getOperadorNome();
           const vis = state.db.visitas.find((v) => v.id === id);
           if (!vis) return;
           const mLabel = METODO_PAGAMENTO_LABEL[state.metodoExterno] || state.metodoExterno.toUpperCase();
@@ -2604,14 +3045,14 @@
                   status: 'concluido',
                   formaPagamento: state.metodoExterno,
                   pagoEm: new Date().toISOString(),
-                  concluidoPor: state.funcionarioAtivo
+                  concluidoPor: operador
                 }
               : v
           );
           addAudit(
             'externo',
             'CONCLUIU EXTERNO',
-            state.funcionarioAtivo,
+            operador,
             (vis.numeroOs || 'OS-EXT') +
               ' • ' +
               vis.tipoServico +
@@ -2625,13 +3066,13 @@
           );
           pushPcAlert(
             'Serviço Externo Pago • ' + brl(vis.valorServico),
-            (vis.numeroOs || 'OS-EXT') + ' • ' + vis.tipoServico + ' • Concluiu: ' + state.funcionarioAtivo,
+            (vis.numeroOs || 'OS-EXT') + ' • ' + vis.tipoServico + ' • Concluiu: ' + operador,
             mLabel
           );
           state.visitaPagamentoId = null;
           saveDb();
           render();
-          notify('Pagamento ' + mLabel + ' registrado e enviado ao PC Admin!');
+          notify('Pagamento ' + mLabel + ' registrado!');
         } else if (act === 'go-pc') {
           state.pcTab = el.getAttribute('data-tab') || 'dashboard';
           render();
@@ -2713,12 +3154,6 @@
             url: 'https://wa.me/55' + clean + '?text=' + encodeURIComponent(texto)
           };
           render();
-        } else if (act === 'use-func-mobile') {
-          state.funcionarioAtivo = el.getAttribute('data-nome') || state.funcionarioAtivo;
-          state.modo = 'mobile';
-          state.mobileScreen = 'home';
-          render();
-          notify('Celular alternado para ' + state.funcionarioAtivo);
         } else if (act === 'toggle-func') {
           state.db.funcionarios = state.db.funcionarios.map((f) =>
             f.id === id ? { ...f, ativo: f.ativo === false } : f
@@ -2727,7 +3162,11 @@
           render();
         } else if (act === 'copy-pix') {
           const val = el.getAttribute('data-valor') || '0.00';
-          const code = '00020126580014BR.GOV.BCB.PIX0136casadospurificadores@pix.com.br540' + val.length + val + '5802BR';
+          const code =
+            '00020126580014BR.GOV.BCB.PIX0136casadospurificadores@pix.com.br540' +
+            val.length +
+            val +
+            '5802BR';
           try {
             if (navigator.clipboard) navigator.clipboard.writeText(code);
           } catch (err) {
@@ -2746,6 +3185,8 @@
         } else if (act === 'window-print') {
           window.print();
         } else if (act === 'close-modals') {
+          state.inviteModal = null;
+          state.showPassModal = false;
           state.reciboOsId = null;
           state.reciboVendaId = null;
           state.reciboVisitaId = null;
