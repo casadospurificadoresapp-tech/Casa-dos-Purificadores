@@ -8,7 +8,7 @@
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #0f172a; }
@@ -24,11 +24,29 @@
   <div id="root"></div>
 
   <script type="text/babel">
-    const { useState, useEffect } = React;
-    const {
-      Shield, Wrench, Truck, Smartphone, Monitor, QrCode, CreditCard,
-      FileText, CheckCircle, Plus, Trash2, Navigation, Printer, Users
-    } = lucide;
+    const { useState, useEffect, useRef } = React;
+
+    // Componente seguro para ícones Lucide no navegador via UMD
+    function Icon({ name, size = 18, className = '' }) {
+      const spanRef = useRef(null);
+
+      useEffect(() => {
+        if (!spanRef.current || !window.lucide || !window.lucide.icons) return;
+        const iconNode = window.lucide.icons[name];
+        spanRef.current.innerHTML = '';
+        if (iconNode && typeof window.lucide.createElement === 'function') {
+          const svgEl = window.lucide.createElement(iconNode);
+          svgEl.setAttribute('width', String(size));
+          svgEl.setAttribute('height', String(size));
+          if (className) {
+            svgEl.setAttribute('class', className);
+          }
+          spanRef.current.appendChild(svgEl);
+        }
+      }, [name, size, className]);
+
+      return <span ref={spanRef} className="inline-flex items-center justify-center shrink-0" />;
+    }
 
     const useCloudSync = (key, initialValue) => {
       const [data, setData] = useState(() => {
@@ -49,6 +67,13 @@
       }, [key, data]);
 
       return [data, setData];
+    };
+
+    const CATEGORY_STYLES = {
+      refil: 'bg-blue-500/10 border-blue-500/30 hover:bg-blue-500/20',
+      purificador: 'bg-indigo-500/10 border-indigo-500/30 hover:bg-indigo-500/20',
+      mangueira: 'bg-orange-500/10 border-orange-500/30 hover:bg-orange-500/20',
+      adaptador: 'bg-teal-500/10 border-teal-500/30 hover:bg-teal-500/20'
     };
 
     function App() {
@@ -94,11 +119,42 @@
       const [newProdStock, setNewProdStock] = useState('10');
       const [newProdCompat, setNewProdCompat] = useState('Universal');
 
+      const [newOsClient, setNewOsClient] = useState('');
+      const [newOsPhone, setNewOsPhone] = useState('');
+      const [newOsModel, setNewOsModel] = useState('');
+      const [newOsDefect, setNewOsDefect] = useState('');
+
       const [newVisitClient, setNewVisitClient] = useState('');
       const [newVisitPhone, setNewVisitPhone] = useState('');
       const [newVisitAddress, setNewVisitAddress] = useState('');
       const [newVisitService, setNewVisitService] = useState('Instalação');
       const [newVisitTech, setNewVisitTech] = useState('Lucas Dias');
+
+      const handleCreateOs = (e) => {
+        e.preventDefault();
+        if (!newOsClient || !newOsModel || !newOsDefect) return;
+        const nextNum = 3045 + osList.length;
+        const newOs = {
+          id: Date.now(),
+          osNumber: `OS #${nextNum}`,
+          clientName: newOsClient,
+          clientPhone: newOsPhone,
+          category: 'purificador',
+          model: newOsModel,
+          defect: newOsDefect,
+          technician: activeEmployee,
+          status: 'aguardando_orcamento',
+          photos: [],
+          createdAt: new Date().toLocaleString('pt-BR')
+        };
+        setOsList([newOs, ...osList]);
+        setNewOsClient('');
+        setNewOsPhone('');
+        setNewOsModel('');
+        setNewOsDefect('');
+        setActiveOsModal(null);
+        logActivity(activeEmployee, `Abriu ${newOs.osNumber} para ${newOs.clientName}`);
+      };
 
       const handleAddProduct = (e) => {
         e.preventDefault();
@@ -169,7 +225,7 @@
         <div className="flex flex-col min-h-screen bg-slate-100">
           <header className="bg-slate-900 text-white p-3 flex justify-between items-center shadow">
             <div className="flex items-center gap-2">
-              <Shield className="text-blue-400" />
+              <Icon name="Shield" size={20} className="text-blue-400" />
               <span className="font-bold text-sm tracking-wider uppercase">Casa dos Purificadores</span>
             </div>
 
@@ -188,7 +244,7 @@
                 onClick={() => setViewMode(viewMode === 'mobile' ? 'pc' : 'mobile')}
                 className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded font-medium text-xs transition"
               >
-                {viewMode === 'mobile' ? <Monitor size={16} /> : <Smartphone size={16} />}
+                <Icon name={viewMode === 'mobile' ? 'Monitor' : 'Smartphone'} size={16} />
                 {viewMode === 'mobile' ? 'Modo PC (Admin)' : 'Modo Celular (Func.)'}
               </button>
             </div>
@@ -209,7 +265,7 @@
                         onClick={() => setMobileTab('sales')}
                         className="flex flex-col items-center justify-center p-6 bg-blue-50 border-2 border-blue-200 rounded-xl hover:bg-blue-100 text-blue-900 gap-2 transition"
                       >
-                        <CreditCard size={32} />
+                        <Icon name="CreditCard" size={32} />
                         <span className="font-bold text-base">Vendas e Refis</span>
                         <span className="text-xs opacity-75">Venda rápida de peças e insumos</span>
                       </button>
@@ -218,7 +274,7 @@
                         onClick={() => { setMobileTab('workshop'); setActiveOsModal(null); }}
                         className="flex flex-col items-center justify-center p-6 bg-amber-50 border-2 border-amber-200 rounded-xl hover:bg-amber-100 text-amber-900 gap-2 transition"
                       >
-                        <Wrench size={32} />
+                        <Icon name="Wrench" size={32} />
                         <span className="font-bold text-base">Oficina (Entrada & Baixa)</span>
                         <span className="text-xs opacity-75">Registrar OS e anexar fotos</span>
                       </button>
@@ -227,7 +283,7 @@
                         onClick={() => setMobileTab('external')}
                         className="flex flex-col items-center justify-center p-6 bg-emerald-50 border-2 border-emerald-200 rounded-xl hover:bg-emerald-100 text-emerald-900 gap-2 transition"
                       >
-                        <Truck size={32} />
+                        <Icon name="Truck" size={32} />
                         <span className="font-bold text-base">Serviços Externos</span>
                         <span className="text-xs opacity-75">Motos, instalações e rotas</span>
                       </button>
@@ -244,15 +300,15 @@
 
                     <div className="grid grid-cols-2 gap-3">
                       {[
-                        { id: 'refil', name: 'Refis', color: 'blue-500' },
-                        { id: 'purificador', name: 'Aparelhos', color: 'indigo-500' },
-                        { id: 'mangueira', name: 'Mangueiras', color: 'orange-500' },
-                        { id: 'adaptador', name: 'Adaptadores', color: 'teal-500' }
+                        { id: 'refil', name: 'Refis' },
+                        { id: 'purificador', name: 'Aparelhos' },
+                        { id: 'mangueira', name: 'Mangueiras' },
+                        { id: 'adaptador', name: 'Adaptadores' }
                       ].map(cat => (
                         <button
                           key={cat.id}
                           onClick={() => { setActiveCategory(cat.id); setMobileTab('sales_cat'); }}
-                          className={`p-5 rounded-xl border text-center font-semibold text-sm bg-${cat.color}/10 border-${cat.color}/30 hover:bg-${cat.color}/20 text-slate-700 transition`}
+                          className={`p-5 rounded-xl border text-center font-semibold text-sm text-slate-700 transition ${CATEGORY_STYLES[cat.id] || 'bg-slate-100 border-slate-200'}`}
                         >
                           {cat.name}
                         </button>
@@ -319,7 +375,7 @@
                             className="p-2 text-slate-500 hover:text-slate-800 border rounded"
                             title="Imprimir Comprovante"
                           >
-                            <Printer size={16} />
+                            <Icon name="Printer" size={16} />
                           </button>
                         </div>
                       ))}
@@ -346,7 +402,7 @@
                               onClick={() => window.print()}
                               className="px-2 py-1 border rounded text-xs flex items-center gap-1 text-slate-600 hover:bg-white"
                             >
-                              <Printer size={12} /> Imprimir OS
+                              <Icon name="Printer" size={12} /> Imprimir OS
                             </button>
                           </div>
 
@@ -360,7 +416,7 @@
                                 rel="noreferrer"
                                 className="flex items-center gap-1 bg-blue-600 text-white px-2 py-1 rounded text-xs font-semibold shrink-0"
                               >
-                                <Navigation size={12} /> Navegar
+                                <Icon name="Navigation" size={12} /> Navegar
                               </a>
                             </div>
                           </div>
@@ -376,7 +432,7 @@
                           ) : (
                             <div className="pt-2 border-t flex items-center justify-between text-emerald-600 text-xs font-bold">
                               <span>Pago via {order.paymentMethod.toUpperCase()}</span>
-                              <CheckCircle size={16} />
+                              <Icon name="CheckCircle" size={16} />
                             </div>
                           )}
                         </div>
@@ -391,30 +447,27 @@
               <div className="bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden min-h-[600px] flex">
                 <aside className="w-64 bg-slate-50 border-r border-slate-200 p-4 space-y-4">
                   <h3 className="font-bold text-slate-800 text-sm tracking-wider uppercase flex items-center gap-2">
-                    <Shield size={16} className="text-blue-600" /> Painel Admin
+                    <Icon name="Shield" size={16} className="text-blue-600" /> Painel Admin
                   </h3>
 
                   <nav className="space-y-1">
                     {[
-                      { id: 'dashboard', name: 'Dashboard', icon: Monitor },
-                      { id: 'products', name: 'Produtos & Preços', icon: Plus },
-                      { id: 'visits', name: 'Agendar Visitas', icon: Truck },
-                      { id: 'staff', name: 'Funcionários', icon: Users },
-                      { id: 'audit', name: 'Auditoria / Logs', icon: FileText }
-                    ].map(item => {
-                      const Icon = item.icon;
-                      return (
-                        <button
-                          key={item.id}
-                          onClick={() => setAdminTab(item.id)}
-                          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded text-xs font-medium transition ${
-                            adminTab === item.id ? 'bg-blue-600 text-white font-semibold' : 'text-slate-600 hover:bg-slate-100'
-                          }`}
-                        >
-                          <Icon size={16} /> {item.name}
-                        </button>
-                      );
-                    })}
+                      { id: 'dashboard', name: 'Dashboard', icon: 'Monitor' },
+                      { id: 'products', name: 'Produtos & Preços', icon: 'Plus' },
+                      { id: 'visits', name: 'Agendar Visitas', icon: 'Truck' },
+                      { id: 'staff', name: 'Funcionários', icon: 'Users' },
+                      { id: 'audit', name: 'Auditoria / Logs', icon: 'FileText' }
+                    ].map(item => (
+                      <button
+                        key={item.id}
+                        onClick={() => setAdminTab(item.id)}
+                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded text-xs font-medium transition ${
+                          adminTab === item.id ? 'bg-blue-600 text-white font-semibold' : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Icon name={item.icon} size={16} /> {item.name}
+                      </button>
+                    ))}
                   </nav>
                 </aside>
 
@@ -469,7 +522,7 @@
                           <input type="number" value={newProdStock} onChange={(e) => setNewProdStock(e.target.value)} className="w-full text-xs p-2 border rounded" required />
                         </div>
                         <button className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 rounded text-xs flex items-center justify-center gap-1">
-                          <Plus size={16} /> Adicionar
+                          <Icon name="Plus" size={16} /> Adicionar
                         </button>
                       </form>
 
@@ -493,7 +546,7 @@
                                 <td className="p-3">{p.stock}</td>
                                 <td className="p-3">
                                   <button onClick={() => handleDeleteProduct(p.id)} className="text-red-500 hover:text-red-700">
-                                    <Trash2 size={16} />
+                                    <Icon name="Trash2" size={16} />
                                   </button>
                                 </td>
                               </tr>
@@ -540,7 +593,7 @@
                         </div>
 
                         <button className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-6 py-2 rounded text-xs flex items-center justify-center gap-1">
-                          <Truck size={16} /> Gerar OS Externa e Agendar
+                          <Icon name="Truck" size={16} /> Gerar OS Externa e Agendar
                         </button>
                       </form>
                     </div>
@@ -590,6 +643,38 @@
             )}
           </main>
 
+          {activeOsModal && (
+            <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+              <form onSubmit={handleCreateOs} className="bg-white rounded-2xl p-6 w-full max-w-sm space-y-3">
+                <h3 className="font-bold text-slate-800 text-lg">Nova Ordem de Serviço</h3>
+                <div>
+                  <label className="text-xs text-slate-600 block">Cliente</label>
+                  <input type="text" value={newOsClient} onChange={(e) => setNewOsClient(e.target.value)} className="w-full text-xs p-2 border rounded" required />
+                </div>
+                <div>
+                  <label className="text-xs text-slate-600 block">Telefone</label>
+                  <input type="text" value={newOsPhone} onChange={(e) => setNewOsPhone(e.target.value)} className="w-full text-xs p-2 border rounded" />
+                </div>
+                <div>
+                  <label className="text-xs text-slate-600 block">Modelo do Purificador</label>
+                  <input type="text" value={newOsModel} onChange={(e) => setNewOsModel(e.target.value)} className="w-full text-xs p-2 border rounded" required />
+                </div>
+                <div>
+                  <label className="text-xs text-slate-600 block">Defeito Relatado</label>
+                  <input type="text" value={newOsDefect} onChange={(e) => setNewOsDefect(e.target.value)} className="w-full text-xs p-2 border rounded" required />
+                </div>
+                <div className="flex gap-2 pt-2">
+                  <button type="submit" className="flex-1 bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 rounded text-xs">
+                    Salvar OS
+                  </button>
+                  <button type="button" onClick={() => setActiveOsModal(null)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2 rounded text-xs">
+                    Cancelar
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
           {activePaymentModal && (
             <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
               <div className="bg-white rounded-2xl p-6 w-full max-w-sm space-y-4">
@@ -598,10 +683,10 @@
 
                 <div className="space-y-2">
                   <button onClick={() => handleProcessSale(activePaymentModal.id, 'pix')} className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-2.5 rounded flex items-center justify-center gap-2">
-                    <QrCode size={18} /> Pagar com PIX
+                    <Icon name="QrCode" size={18} /> Pagar com PIX
                   </button>
                   <button onClick={() => handleProcessSale(activePaymentModal.id, 'cartao')} className="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 rounded flex items-center justify-center gap-2">
-                    <CreditCard size={18} /> Passar Cartão (Débito/Crédito)
+                    <Icon name="CreditCard" size={18} /> Passar Cartão (Débito/Crédito)
                   </button>
                   <button onClick={() => setActivePaymentModal(null)} className="w-full bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2 rounded">
                     Cancelar
