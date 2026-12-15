@@ -427,6 +427,12 @@
         return base + sep + 'u=' + encodeURIComponent(login || '');
       }
 
+      function getAdminLoginUrl() {
+        const base = getAppBaseUrl();
+        const sep = base.includes('?') ? '&' : '?';
+        return base + sep + 'admin=1';
+      }
+
       function loadDb() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
@@ -497,17 +503,22 @@
         }
       }
 
-      function getPrefillFromUrl() {
+      function getUrlRouteParams() {
         try {
           const params = new URLSearchParams(window.location.search);
           const u = params.get('u');
-          return u ? String(u).trim() : '';
+          const adminParam = params.get('admin');
+          const isAdminRoute = adminParam === '1' || adminParam === 'true';
+          return {
+            user: u ? String(u).trim() : '',
+            isAdminRoute
+          };
         } catch (err) {
-          return '';
+          return { user: '', isAdminRoute: false };
         }
       }
 
-      const prefillUser = getPrefillFromUrl();
+      const routeParams = getUrlRouteParams();
       const loadedDb = loadDb();
       const loadedSession = loadSession();
 
@@ -528,8 +539,8 @@
       const state = {
         db: loadedDb,
         sessao: validSession,
-        loginTab: prefillUser ? 'funcionario' : 'funcionario',
-        loginUsuarioInput: prefillUser || '',
+        isAdminPortal: routeParams.isAdminRoute,
+        loginUsuarioInput: routeParams.user || '',
         loginErro: '',
         showPassModal: false,
         inviteModal: null,
@@ -749,52 +760,36 @@
       }
 
       // ======================================================================
-      // TELA DE LOGIN (PC ADMIN OU CELULAR FUNCIONÁRIO)
+      // TELA DE LOGIN ISOLADA (FUNCIONÁRIO POR PADRÃO | ADMIN APENAS EM ?admin=1)
       // ======================================================================
       function renderLogin() {
-        const isPc = state.loginTab === 'admin';
+        const isPc = state.isAdminPortal;
         const erroHtml = state.loginErro
           ? '<div class="bg-red-50 border border-red-200 text-red-700 text-xs font-bold px-3 py-2.5 rounded-xl">' +
             esc(state.loginErro) +
             '</div>'
           : '';
 
-        const dicaAcesso = isPc
-          ? '<div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-[11px] text-slate-600">' +
-            'Acesso inicial PC Admin: usuário <strong>' +
-            esc(state.db.adminAuth.login) +
-            '</strong> • senha <strong>' +
-            esc(state.db.adminAuth.senha) +
-            '</strong>' +
-            '</div>'
-          : '<div class="bg-blue-50/70 border border-blue-200 rounded-xl p-2.5 text-[11px] text-slate-700">' +
-            'Use o <strong>usuário e senha</strong> gerados pelo Administrador no PC.' +
-            '</div>';
+        const subtitle = isPc
+          ? 'Acesso Restrito • Painel Administrador (PC)'
+          : 'Acesso do Operador';
 
         return (
           '<div class="min-h-screen bg-slate-900 flex items-center justify-center p-4">' +
-          '<div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200">' +
+          '<div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200">' +
           '<div class="p-6 pb-4 bg-slate-50 border-b border-slate-200 flex flex-col items-center text-center">' +
           brandLogoHtml(false) +
-          '<p class="text-xs text-slate-500 mt-3">Selecione o perfil de acesso para entrar</p>' +
+          '<p class="text-xs font-semibold text-slate-600 mt-3">' +
+          subtitle +
+          '</p>' +
           '</div>' +
           '<div class="p-6 space-y-4">' +
-          '<div class="grid grid-cols-2 gap-2 bg-slate-100 p-1.5 rounded-2xl">' +
-          '<button type="button" data-action="set-login-tab" data-tab="funcionario" class="py-2.5 px-3 rounded-xl text-xs font-black transition cursor-pointer ' +
-          (!isPc ? 'bg-[#84BD41] text-slate-950 shadow-2xs' : 'text-slate-600 hover:text-slate-900') +
-          '">Celular (Funcionário)</button>' +
-          '<button type="button" data-action="set-login-tab" data-tab="admin" class="py-2.5 px-3 rounded-xl text-xs font-black transition cursor-pointer ' +
-          (isPc ? 'bg-[#1B75BC] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900') +
-          '">PC (Administrador)</button>' +
-          '</div>' +
           erroHtml +
-          '<form id="form-login" class="space-y-3">' +
+          '<form id="form-login" class="space-y-3.5">' +
           '<div>' +
-          '<label class="text-xs font-bold text-slate-700 block mb-1">' +
-          (isPc ? 'Login do Administrador *' : 'Login do Funcionário *') +
-          '</label>' +
+          '<label class="text-xs font-bold text-slate-700 block mb-1">Login *</label>' +
           '<input id="input-login-user" name="login" type="text" required autocomplete="username" placeholder="' +
-          (isPc ? 'admin' : 'Ex: lucas.almeida') +
+          (isPc ? 'admin' : 'Digite seu login') +
           '" value="' +
           esc(state.loginUsuarioInput) +
           '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"/>' +
@@ -807,11 +802,8 @@
           (isPc
             ? 'bg-[#1B75BC] hover:bg-[#155d96] text-white'
             : 'bg-[#84BD41] hover:bg-[#73a836] text-slate-950') +
-          '">' +
-          (isPc ? 'Entrar no Painel PC (Admin)' : 'Entrar no Aplicativo do Funcionário') +
-          '</button>' +
+          '">Entrar</button>' +
           '</form>' +
-          dicaAcesso +
           '</div>' +
           '</div>' +
           '</div>'
@@ -1947,9 +1939,12 @@
             '<div class="flex flex-wrap items-center justify-between gap-2">' +
             '<div>' +
             '<h1 class="text-xl font-black text-slate-900">Equipe, Senhas e Links de Acesso</h1>' +
-            '<p class="text-xs text-slate-500">Crie contas com login/senha automáticos, veja as senhas atuais e envie o link para o celular</p>' +
+            '<p class="text-xs text-slate-500">Crie contas com login/senha automáticos, veja as senhas atuais e envie o link exclusivo do funcionário</p>' +
             '</div>' +
+            '<div class="flex flex-wrap gap-2">' +
+            '<button type="button" data-action="copy-admin-url" class="bg-blue-50 hover:bg-blue-100 text-[#1B75BC] border border-blue-200 text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer">Copiar Link do PC Admin</button>' +
             '<button type="button" data-action="open-pass-modal" class="bg-slate-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer">Alterar Minha Senha (Admin)</button>' +
+            '</div>' +
             '</div>' +
             '<form id="form-novo-func" class="bg-slate-50 p-4 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-2.5 items-end">' +
             '<div><label class="text-[11px] font-bold text-slate-700 block mb-1">Nome Completo *</label><input name="nome" type="text" required placeholder="Ex: Carlos Henrique" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div>' +
@@ -2059,7 +2054,7 @@
             '</div>' +
             '<div class="p-4 space-y-3 text-xs">' +
             '<div class="bg-slate-900 text-white rounded-xl p-3 space-y-1.5">' +
-            '<div class="flex justify-between"><span class="text-slate-400">Link de Acesso:</span></div>' +
+            '<div class="flex justify-between"><span class="text-slate-400">Link Exclusivo do Funcionário:</span></div>' +
             '<div class="font-mono text-[11px] text-sky-300 break-all">' +
             esc(inv.link) +
             '</div>' +
@@ -2557,7 +2552,7 @@
           const senhaDigitada = String(fd.get('senha') || '').trim();
           state.loginUsuarioInput = String(fd.get('login') || '').trim();
 
-          if (state.loginTab === 'admin') {
+          if (state.isAdminPortal) {
             if (
               loginDigitado === String(state.db.adminAuth.login || '').toLowerCase() &&
               senhaDigitada === String(state.db.adminAuth.senha || '')
@@ -2569,7 +2564,7 @@
               render();
               notify('Bem-vindo ao Painel Administrador (PC)!');
             } else {
-              state.loginErro = 'Login ou senha do Administrador inválidos.';
+              state.loginErro = 'Login ou senha inválidos.';
               render();
             }
           } else {
@@ -2577,13 +2572,13 @@
               (f) => String(f.login || '').toLowerCase() === loginDigitado
             );
             if (!func) {
-              state.loginErro = 'Usuário não encontrado. Verifique com o Administrador.';
+              state.loginErro = 'Login ou senha inválidos.';
               render();
             } else if (func.ativo === false) {
-              state.loginErro = 'Este acesso está desativado. Fale com o Administrador.';
+              state.loginErro = 'Acesso desativado. Procure o responsável.';
               render();
             } else if (String(func.senha || '') !== senhaDigitada) {
-              state.loginErro = 'Senha incorreta.';
+              state.loginErro = 'Login ou senha inválidos.';
               render();
             } else {
               state.sessao = { role: 'funcionario', id: func.id, nome: func.nome };
@@ -2828,18 +2823,26 @@
         const act = el.getAttribute('data-action');
         const id = el.getAttribute('data-id');
 
-        if (act === 'set-login-tab') {
-          state.loginTab = el.getAttribute('data-tab') || 'funcionario';
-          state.loginErro = '';
-          render();
-        } else if (act === 'logout') {
+        if (act === 'logout') {
+          const wasAdmin = state.sessao && state.sessao.role === 'admin';
           state.sessao = null;
           state.carrinho = [];
           state.checkout = false;
           state.visitaPagamentoId = null;
+          state.isAdminPortal = Boolean(wasAdmin || routeParams.isAdminRoute);
+          state.loginUsuarioInput = '';
+          state.loginErro = '';
           saveSession(null);
           render();
           notify('Você saiu do sistema.');
+        } else if (act === 'copy-admin-url') {
+          const url = getAdminLoginUrl();
+          try {
+            if (navigator.clipboard) navigator.clipboard.writeText(url);
+          } catch (err) {
+            // Ignora bloqueio de clipboard
+          }
+          notify('Link exclusivo do PC Admin copiado!');
         } else if (act === 'open-pass-modal') {
           state.showPassModal = true;
           render();
