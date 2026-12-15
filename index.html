@@ -2,8 +2,15 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1B75BC" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Purificadores" />
   <title>Casa dos Purificadores — Sistema de Gestão e Balcão</title>
+  <link id="pwa-manifest-link" rel="manifest" href="" />
+  <link id="pwa-apple-icon" rel="apple-touch-icon" href="" />
+  <link id="pwa-favicon" rel="icon" type="image/png" href="" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
@@ -66,6 +73,117 @@
 
   <script>
     (function () {
+      // ======================================================================
+      // CONFIGURAÇÃO PWA (ÍCONE + MANIFEST DINÂMICO + SERVICE WORKER)
+      // ======================================================================
+      function buildAppIconDataUrl(size) {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return '';
+
+          // Fundo branco arredondado com borda suave
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, size, size);
+
+          const s = size / 64;
+          ctx.save();
+          ctx.scale(s, s);
+
+          // Arco verde
+          ctx.fillStyle = '#84BD41';
+          const p1 = new Path2D(
+            'M27 8C13.7452 8 3 18.7452 3 32C3 45.2548 13.7452 56 27 56C35.2 56 42.4 51.9 46.8 45.6C41.2 49.5 34.4 51.3 27.3 50.6C16.2 49.5 8 40.1 8.5 29C9 18.6 17.3 10.3 27.7 9.8C30.8 9.6 33.8 10.2 36.5 11.3C33.6 9.2 30.4 8 27 8Z'
+          );
+          ctx.fill(p1);
+
+          // Casa azul
+          ctx.fillStyle = '#1B75BC';
+          const p2 = new Path2D(
+            'M34 14L15 29H21V45C25.5 43.2 30.5 43.2 35 45C39.5 46.8 43.5 46.8 47 45V29H53L34 14Z'
+          );
+          ctx.fill(p2);
+          ctx.fillRect(42, 17, 4, 7);
+
+          // Janela branca
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(30.5, 25, 3, 3);
+          ctx.fillRect(34.5, 25, 3, 3);
+          ctx.fillRect(30.5, 29, 3, 3);
+          ctx.fillRect(34.5, 29, 3, 3);
+
+          // Base verde
+          ctx.fillStyle = '#84BD41';
+          const p3 = new Path2D(
+            'M17 47.5C22.5 44.5 29.5 44.8 35 47.5C40.5 50.2 46.5 49.8 51 47C48.2 52.5 41.5 55.5 33.5 55.2C25.5 54.9 19.8 51.8 17 47.5Z'
+          );
+          ctx.fill(p3);
+          ctx.restore();
+
+          return canvas.toDataURL('image/png');
+        } catch (err) {
+          return '';
+        }
+      }
+
+      (function setupPwaManifest() {
+        try {
+          const icon192 = buildAppIconDataUrl(192);
+          const icon512 = buildAppIconDataUrl(512);
+
+          const favEl = document.getElementById('pwa-favicon');
+          const appleEl = document.getElementById('pwa-apple-icon');
+          const manifestEl = document.getElementById('pwa-manifest-link');
+
+          if (favEl && icon192) favEl.setAttribute('href', icon192);
+          if (appleEl && icon192) appleEl.setAttribute('href', icon192);
+
+          const startUrl = window.location.href;
+          const isAdm = new URLSearchParams(window.location.search).get('admin') === '1';
+
+          const manifestObj = {
+            name: isAdm
+              ? 'Casa dos Purificadores • Painel PC'
+              : 'Casa dos Purificadores • App Loja',
+            short_name: isAdm ? 'Purificadores PC' : 'Purificadores',
+            description: 'Sistema de Gestão, Balcão, Oficina e Serviços Externos',
+            start_url: startUrl,
+            scope: window.location.origin + '/',
+            display: 'standalone',
+            orientation: 'any',
+            background_color: '#0f172a',
+            theme_color: '#1B75BC',
+            icons: [
+              ...(icon192 ? [{ src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' }] : []),
+              ...(icon512 ? [{ src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] : [])
+            ]
+          };
+
+          const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+          const manifestUrl = URL.createObjectURL(blob);
+          if (manifestEl) manifestEl.setAttribute('href', manifestUrl);
+
+          if ('serviceWorker' in navigator) {
+            const swCode =
+              "self.addEventListener('install', function(e) { self.skipWaiting(); });" +
+              "self.addEventListener('activate', function(e) { e.waitUntil(self.clients.claim()); });" +
+              "self.addEventListener('fetch', function(e) { e.respondWith(fetch(e.request).catch(function() { return new Response(''); })); });";
+            const swBlob = new Blob([swCode], { type: 'application/javascript' });
+            const swUrl = URL.createObjectURL(swBlob);
+            navigator.serviceWorker.register(swUrl).catch(function () {
+              // Ignora caso o navegador restrinja blob SW
+            });
+          }
+        } catch (err) {
+          // Ignora falha de manifest dinâmico
+        }
+      })();
+
+      // ======================================================================
+      // DADOS E ESTADO DO SISTEMA
+      // ======================================================================
       const STORAGE_KEY = 'casa_purificadores_v7';
       const SESSION_KEY = 'casa_purificadores_sessao_v7';
 
@@ -518,6 +636,17 @@
         }
       }
 
+      function detectIsStandalone() {
+        try {
+          return (
+            window.matchMedia('(display-mode: standalone)').matches ||
+            window.navigator.standalone === true
+          );
+        } catch (err) {
+          return false;
+        }
+      }
+
       const routeParams = getUrlRouteParams();
       const loadedDb = loadDb();
       const loadedSession = loadSession();
@@ -542,6 +671,10 @@
         isAdminPortal: routeParams.isAdminRoute,
         loginUsuarioInput: routeParams.user || '',
         loginErro: '',
+        deferredInstallPrompt: null,
+        isAppInstalled: detectIsStandalone(),
+        dismissInstallBanner: false,
+        showInstallHelpModal: false,
         showPassModal: false,
         inviteModal: null,
         mobileScreen: 'home',
@@ -570,6 +703,22 @@
         whatsModal: null,
         toast: ''
       };
+
+      // Captura evento nativo de instalação (Chrome / Edge / Android)
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        state.deferredInstallPrompt = e;
+        state.dismissInstallBanner = false;
+        render();
+      });
+
+      window.addEventListener('appinstalled', function () {
+        state.isAppInstalled = true;
+        state.deferredInstallPrompt = null;
+        state.showInstallHelpModal = false;
+        render();
+        notify('Aplicativo instalado com sucesso no dispositivo!');
+      });
 
       function getCurrentFuncionario() {
         if (!state.sessao || state.sessao.role !== 'funcionario') return null;
@@ -660,6 +809,77 @@
           '<div class="leading-none">' +
           '<div class="font-black tracking-tight text-[#1B75BC] ' + titleCls + '">CASA DOS PURIFICADORES<span class="text-[9px] align-top ml-0.5">®</span></div>' +
           subHtml +
+          '</div>' +
+          '</div>'
+        );
+      }
+
+      // ======================================================================
+      // BARRA DE INSTALAÇÃO DO APLICATIVO (PC ÁREA DE TRABALHO / CELULAR)
+      // ======================================================================
+      function renderInstallBanner(context) {
+        if (state.isAppInstalled || state.dismissInstallBanner) return '';
+        const isPc = context === 'pc';
+        const titulo = isPc
+          ? 'Instalar na Área de Trabalho (PC)'
+          : 'Instalar Aplicativo no Celular';
+        const sub = isPc
+          ? 'Cria um atalho direto na área de trabalho para abrir como programa'
+          : 'Adiciona o ícone na tela inicial do celular para acesso rápido';
+
+        if (context === 'login') {
+          return (
+            '<div class="bg-blue-50 border border-blue-200 rounded-2xl p-3 flex items-center justify-between gap-2.5">' +
+            '<div class="min-w-0">' +
+            '<div class="text-xs font-black text-[#1B75BC]">📲 Instalar Aplicativo</div>' +
+            '<div class="text-[11px] text-slate-600 leading-snug">' +
+            (state.isAdminPortal
+              ? 'Crie o atalho na Área de Trabalho do PC'
+              : 'Coloque o ícone na tela inicial do seu celular') +
+            '</div>' +
+            '</div>' +
+            '<button type="button" data-action="trigger-install" class="shrink-0 bg-[#1B75BC] hover:bg-[#155d96] text-white font-black text-xs px-3.5 py-2 rounded-xl shadow-2xs cursor-pointer">Instalar</button>' +
+            '</div>'
+          );
+        }
+
+        if (isPc) {
+          return (
+            '<div class="bg-gradient-to-r from-[#1B75BC] to-sky-700 text-white px-4 py-2.5 no-print">' +
+            '<div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">' +
+            '<div class="flex items-center gap-2.5">' +
+            '<span class="text-base">🖥️</span>' +
+            '<div>' +
+            '<span class="text-xs font-black">' +
+            titulo +
+            '</span>' +
+            '<span class="text-xs text-blue-100 ml-2 hidden sm:inline">' +
+            sub +
+            '</span>' +
+            '</div>' +
+            '</div>' +
+            '<div class="flex items-center gap-2">' +
+            '<button type="button" data-action="trigger-install" class="bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black text-xs px-4 py-1.5 rounded-xl shadow cursor-pointer">⬇ Instalar na Área de Trabalho</button>' +
+            '<button type="button" data-action="dismiss-install" class="text-blue-100 hover:text-white text-xs font-bold px-2 py-1 cursor-pointer" title="Fechar aviso">✕</button>' +
+            '</div>' +
+            '</div>' +
+            '</div>'
+          );
+        }
+
+        return (
+          '<div class="bg-[#1B75BC] text-white px-3.5 py-2.5 flex items-center justify-between gap-2">' +
+          '<div class="min-w-0">' +
+          '<div class="text-xs font-black leading-tight">📲 ' +
+          titulo +
+          '</div>' +
+          '<div class="text-[10px] text-blue-100 leading-tight mt-0.5">' +
+          sub +
+          '</div>' +
+          '</div>' +
+          '<div class="flex items-center gap-1.5 shrink-0">' +
+          '<button type="button" data-action="trigger-install" class="bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black text-[11px] px-3 py-1.5 rounded-xl shadow cursor-pointer">Instalar</button>' +
+          '<button type="button" data-action="dismiss-install" class="text-blue-100 hover:text-white text-xs font-bold px-1.5 py-1 cursor-pointer">✕</button>' +
           '</div>' +
           '</div>'
         );
@@ -784,6 +1004,7 @@
           '</p>' +
           '</div>' +
           '<div class="p-6 space-y-4">' +
+          renderInstallBanner('login') +
           erroHtml +
           '<form id="form-login" class="space-y-3.5">' +
           '<div>' +
@@ -1406,6 +1627,7 @@
         return (
           '<div class="flex-1 flex items-center justify-center p-2 sm:p-5">' +
           '<div class="w-full max-w-[430px] min-h-[750px] bg-slate-50 rounded-[2rem] border-[6px] border-slate-900 shadow-2xl flex flex-col overflow-hidden">' +
+          renderInstallBanner('mobile') +
           '<div class="bg-white px-4 py-3 border-b border-slate-200 space-y-2">' +
           '<div class="flex items-center justify-between gap-2">' +
           brandLogoHtml(true) +
@@ -2036,10 +2258,40 @@
       }
 
       // ======================================================================
-      // MODAIS (CONVITE LINK/SENHA, ALTERAR SENHA, COMPROVANTES, PRODUTOS, OS)
+      // MODAIS (AJUDA INSTALAÇÃO, CONVITE, SENHA, COMPROVANTES, PRODUTOS, OS)
       // ======================================================================
       function renderModals() {
         let html = '';
+
+        if (state.showInstallHelpModal) {
+          const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+          const passosHtml = isIos
+            ? '<ol class="list-decimal pl-4 space-y-1.5 text-slate-700">' +
+              '<li>Toque no ícone <strong>Compartilhar</strong> (quadrado com seta para cima) na barra do Safari.</li>' +
+              '<li>Role para baixo e toque em <strong>Adicionar à Tela de Início</strong>.</li>' +
+              '<li>Confirme tocando em <strong>Adicionar</strong> no canto superior direito.</li>' +
+              '</ol>'
+            : '<ol class="list-decimal pl-4 space-y-1.5 text-slate-700">' +
+              '<li>Abra o menu do navegador (<strong>⋮</strong> no canto superior direito).</li>' +
+              '<li>Clique em <strong>Instalar aplicativo</strong> ou <strong>Adicionar à tela inicial / Área de trabalho</strong>.</li>' +
+              '<li>Confirme clicando em <strong>Instalar</strong> para criar o atalho.</li>' +
+              '</ol>';
+
+          html +=
+            '<div class="fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4 no-print">' +
+            '<div class="bg-white rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl">' +
+            '<div class="bg-[#1B75BC] text-white px-4 py-3 flex items-center justify-between">' +
+            '<span class="font-black text-sm">Instalar Aplicativo</span>' +
+            '<button type="button" data-action="close-modals" class="font-black px-2 cursor-pointer">✕</button>' +
+            '</div>' +
+            '<div class="p-4 space-y-3 text-xs">' +
+            '<p class="font-semibold text-slate-800">Siga estes 3 passos rápidos no seu navegador para criar o atalho:</p>' +
+            passosHtml +
+            '<button type="button" data-action="close-modals" class="w-full bg-slate-900 text-white font-bold py-2.5 rounded-xl cursor-pointer">Entendi</button>' +
+            '</div>' +
+            '</div>' +
+            '</div>';
+        }
 
         if (state.inviteModal) {
           const inv = state.inviteModal;
@@ -2439,13 +2691,14 @@
           : '';
 
         if (!state.sessao) {
-          root.innerHTML = renderLogin() + toastHtml;
+          root.innerHTML = renderLogin() + renderModals() + toastHtml;
           return;
         }
 
         const isAdmin = state.sessao.role === 'admin';
         const headerHtml = isAdmin
-          ? '<header class="bg-slate-900 text-white px-4 py-2.5 sticky top-0 z-30 shadow no-print">' +
+          ? renderInstallBanner('pc') +
+            '<header class="bg-slate-900 text-white px-4 py-2.5 sticky top-0 z-30 shadow no-print">' +
             '<div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">' +
             '<span class="text-xs font-bold text-slate-300">Casa dos Purificadores • Painel Administrador (PC)</span>' +
             '<div class="flex items-center gap-2">' +
@@ -2823,7 +3076,30 @@
         const act = el.getAttribute('data-action');
         const id = el.getAttribute('data-id');
 
-        if (act === 'logout') {
+        if (act === 'trigger-install') {
+          if (state.deferredInstallPrompt) {
+            state.deferredInstallPrompt.prompt();
+            state.deferredInstallPrompt.userChoice
+              .then(function (choice) {
+                if (choice && choice.outcome === 'accepted') {
+                  state.isAppInstalled = true;
+                  notify('Instalando atalho do aplicativo...');
+                }
+                state.deferredInstallPrompt = null;
+                render();
+              })
+              .catch(function () {
+                state.showInstallHelpModal = true;
+                render();
+              });
+          } else {
+            state.showInstallHelpModal = true;
+            render();
+          }
+        } else if (act === 'dismiss-install') {
+          state.dismissInstallBanner = true;
+          render();
+        } else if (act === 'logout') {
           const wasAdmin = state.sessao && state.sessao.role === 'admin';
           state.sessao = null;
           state.carrinho = [];
@@ -3188,6 +3464,7 @@
         } else if (act === 'window-print') {
           window.print();
         } else if (act === 'close-modals') {
+          state.showInstallHelpModal = false;
           state.inviteModal = null;
           state.showPassModal = false;
           state.reciboOsId = null;
