@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Casa dos Purificadores - Gestão & Operação</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .print-receipt { display: none; }
+    @media print {
+      body * { visibility: hidden; }
+      .print-receipt, .print-receipt * { visibility: visible; }
+      .print-receipt { position: absolute; left: 0; top: 0; width: 100%; display: block; }
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+    const {
+      Shield, Wrench, Truck, Smartphone, Monitor, QrCode, CreditCard,
+      FileText, CheckCircle, Plus, Trash2, Navigation, Printer, Users
+    } = lucide;
+
+    const useCloudSync = (key, initialValue) => {
+      const [data, setData] = useState(() => {
+        try {
+          const item = localStorage.getItem(key);
+          return item ? JSON.parse(item) : initialValue;
+        } catch {
+          return initialValue;
+        }
+      });
+
+      useEffect(() => {
+        try {
+          localStorage.setItem(key, JSON.stringify(data));
+        } catch (e) {
+          console.error("Storage limit reached");
+        }
+      }, [key, data]);
+
+      return [data, setData];
+    };
+
+    function App() {
+      const [viewMode, setViewMode] = useState('mobile');
+      const [activeEmployee, setActiveEmployee] = useState('Lucas Dias');
+
+      const [products, setProducts] = useCloudSync('cdp_products_v1', [
+        { id: 1, name: 'Refil Carbon Block', type: 'refil', price: 95.90, stock: 8, minStock: 5, compatible: 'Master Pure', image: 'https://images.unsplash.com/photo-1548839140-29a749e1cf4d?w=100' },
+        { id: 2, name: 'Purificador Fresh Flow', type: 'purificador', price: 680.00, stock: 12, minStock: 3, compatible: 'Universal', image: 'https://images.unsplash.com/photo-1588854337236-6889d631faa8?w=100' },
+        { id: 3, name: 'Mangueira 1/4 Atóxica (2m)', type: 'mangueira', price: 25.00, stock: 25, minStock: 10, compatible: 'Todos', image: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=100' },
+        { id: 4, name: 'Adaptador Registro 1/2', type: 'adaptador', price: 35.00, stock: 18, minStock: 6, compatible: 'Ponto de Água', image: 'https://images.unsplash.com/photo-1588854337236-6889d631faa8?w=100' }
+      ]);
+
+      const [osList, setOsList] = useCloudSync('cdp_os_v1', [
+        { id: 1, osNumber: 'OS #3045', clientName: 'Carlos Silva', clientPhone: '51999887766', category: 'eletronico', model: 'Purificador Fresh', defect: 'Vazamento na base', technician: 'Lucas Dias', status: 'aguardando_orcamento', photos: [], createdAt: '2026-12-15 10:00' }
+      ]);
+
+      const [extOrders, setExtOrders] = useCloudSync('cdp_ext_v1', [
+        { id: 1, osNumber: 'OS-EXT-0201', clientName: 'Família Souza', clientPhone: '51988776655', address: 'Av. Goethe, 200 - Moinhos de Vento, Porto Alegre - RS', serviceType: 'Instalação de Purificador + Filtro Ponto de Entrada', technician: 'Lucas Dias', status: 'agendado', paid: false, paymentMethod: null }
+      ]);
+
+      const [employees] = useCloudSync('cdp_staff_v1', [
+        { id: 1, name: 'Lucas Dias', role: 'Técnico Balcão/Rua', active: true }
+      ]);
+
+      const [auditLogs, setAuditLogs] = useCloudSync('cdp_audit_v1', [
+        { id: 1, timestamp: '10:00', actor: 'Lucas Dias', action: 'Abertura de OS #3045 (Carlos Silva)' }
+      ]);
+
+      const logActivity = (actor, action) => {
+        setAuditLogs(prev => [{ id: Date.now(), timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), actor, action }, ...prev]);
+      };
+
+      const [mobileTab, setMobileTab] = useState('home');
+      const [activeCategory, setActiveCategory] = useState(null);
+      const [activeOsModal, setActiveOsModal] = useState(null);
+      const [activePaymentModal, setActivePaymentModal] = useState(null);
+      const [adminTab, setAdminTab] = useState('dashboard');
+
+      const [newProdName, setNewProdName] = useState('');
+      const [newProdType, setNewProdType] = useState('refil');
+      const [newProdPrice, setNewProdPrice] = useState('0.00');
+      const [newProdStock, setNewProdStock] = useState('10');
+      const [newProdCompat, setNewProdCompat] = useState('Universal');
+
+      const [newVisitClient, setNewVisitClient] = useState('');
+      const [newVisitPhone, setNewVisitPhone] = useState('');
+      const [newVisitAddress, setNewVisitAddress] = useState('');
+      const [newVisitService, setNewVisitService] = useState('Instalação');
+      const [newVisitTech, setNewVisitTech] = useState('Lucas Dias');
+
+      const handleAddProduct = (e) => {
+        e.preventDefault();
+        if (!newProdName) return;
+        const newP = {
+          id: Date.now(),
+          name: newProdName,
+          type: newProdType,
+          price: parseFloat(newProdPrice) || 0,
+          stock: parseInt(newProdStock) || 0,
+          minStock: 5,
+          compatible: newProdCompat,
+          image: 'https://images.unsplash.com/photo-1548839140-29a749e1cf4d?w=100'
+        };
+        setProducts([...products, newP]);
+        setNewProdName('');
+        setNewProdPrice('0.00');
+        setNewProdStock('10');
+        logActivity(activeEmployee, `Cadastrou o produto: ${newP.name}`);
+      };
+
+      const handleDeleteProduct = (id) => {
+        const prod = products.find(p => p.id === id);
+        setProducts(products.filter(p => p.id !== id));
+        if (prod) logActivity(activeEmployee, `Excluiu o produto: ${prod.name}`);
+      };
+
+      const handleAddVisit = (e) => {
+        e.preventDefault();
+        if (!newVisitClient || !newVisitAddress) return;
+        const newNum = `OS-EXT-0${202 + extOrders.length}`;
+        const newV = {
+          id: Date.now(),
+          osNumber: newNum,
+          clientName: newVisitClient,
+          clientPhone: newVisitPhone,
+          address: newVisitAddress,
+          serviceType: newVisitService,
+          technician: newVisitTech,
+          status: 'agendado',
+          paid: false,
+          paymentMethod: null
+        };
+        setExtOrders([newV, ...extOrders]);
+        setNewVisitClient('');
+        setNewVisitPhone('');
+        setNewVisitAddress('');
+        logActivity(activeEmployee, `Agendou visita externa ${newNum} para ${newV.clientName}`);
+      };
+
+      const handleProcessSale = (prodId, method) => {
+        const p = products.find(prod => prod.id === prodId);
+        if (!p || p.stock <= 0) return;
+        setProducts(products.map(prod => prod.id === prodId ? { ...prod, stock: prod.stock - 1 } : prod));
+        logActivity(activeEmployee, `Vendeu ${p.name} no ${method.toUpperCase()} (R$ ${p.price.toFixed(2)})`);
+        setActivePaymentModal(null);
+        setMobileTab('home');
+      };
+
+      const handleCompleteExternalService = (orderId, method) => {
+        const order = extOrders.find(o => o.id === orderId);
+        if (!order) return;
+        setExtOrders(extOrders.map(o => o.id === orderId ? { ...o, paid: true, paymentMethod: method, status: 'concluido' } : o));
+        logActivity(activeEmployee, `Concluiu serviço externo ${order.osNumber} e recebeu em ${method.toUpperCase()}`);
+      };
+
+      return (
+        <div className="flex flex-col min-h-screen bg-slate-100">
+          <header className="bg-slate-900 text-white p-3 flex justify-between items-center shadow">
+            <div className="flex items-center gap-2">
+              <Shield className="text-blue-400" />
+              <span className="font-bold text-sm tracking-wider uppercase">Casa dos Purificadores</span>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <select
+                value={activeEmployee}
+                onChange={(e) => setActiveEmployee(e.target.value)}
+                className="bg-slate-800 text-xs p-1.5 rounded border border-slate-700 focus:outline-none"
+              >
+                {employees.map(emp => (
+                  <option key={emp.id} value={emp.name}>{emp.name}</option>
+                ))}
+              </select>
+
+              <button
+                onClick={() => setViewMode(viewMode === 'mobile' ? 'pc' : 'mobile')}
+                className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded font-medium text-xs transition"
+              >
+                {viewMode === 'mobile' ? <Monitor size={16} /> : <Smartphone size={16} />}
+                {viewMode === 'mobile' ? 'Modo PC (Admin)' : 'Modo Celular (Func.)'}
+              </button>
+            </div>
+          </header>
+
+          <main className="flex-1 p-3">
+            {viewMode === 'mobile' && (
+              <div className="max-w-md mx-auto bg-white rounded-2xl shadow-lg p-5">
+                {mobileTab === 'home' && (
+                  <div className="space-y-4">
+                    <div className="text-center pb-2 border-b border-slate-100">
+                      <p className="text-xs text-slate-400">Operador Ativo</p>
+                      <h2 className="font-bold text-slate-800">{activeEmployee}</h2>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4">
+                      <button
+                        onClick={() => setMobileTab('sales')}
+                        className="flex flex-col items-center justify-center p-6 bg-blue-50 border-2 border-blue-200 rounded-xl hover:bg-blue-100 text-blue-900 gap-2 transition"
+                      >
+                        <CreditCard size={32} />
+                        <span className="font-bold text-base">Vendas e Refis</span>
+                        <span className="text-xs opacity-75">Venda rápida de peças e insumos</span>
+                      </button>
+
+                      <button
+                        onClick={() => { setMobileTab('workshop'); setActiveOsModal(null); }}
+                        className="flex flex-col items-center justify-center p-6 bg-amber-50 border-2 border-amber-200 rounded-xl hover:bg-amber-100 text-amber-900 gap-2 transition"
+                      >
+                        <Wrench size={32} />
+                        <span className="font-bold text-base">Oficina (Entrada & Baixa)</span>
+                        <span className="text-xs opacity-75">Registrar OS e anexar fotos</span>
+                      </button>
+
+                      <button
+                        onClick={() => setMobileTab('external')}
+                        className="flex flex-col items-center justify-center p-6 bg-emerald-50 border-2 border-emerald-200 rounded-xl hover:bg-emerald-100 text-emerald-900 gap-2 transition"
+                      >
+                        <Truck size={32} />
+                        <span className="font-bold text-base">Serviços Externos</span>
+                        <span className="text-xs opacity-75">Motos, instalações e rotas</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {mobileTab === 'sales' && (
+                  <div className="space-y-4">
+                    <button onClick={() => setMobileTab('home')} className="text-xs text-slate-500 underline flex items-center gap-1">
+                      &larr; Voltar
+                    </button>
+                    <h3 className="font-bold text-slate-800 text-lg">Selecione a Categoria</h3>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      {[
+                        { id: 'refil', name: 'Refis', color: 'blue-500' },
+                        { id: 'purificador', name: 'Aparelhos', color: 'indigo-500' },
+                        { id: 'mangueira', name: 'Mangueiras', color: 'orange-500' },
+                        { id: 'adaptador', name: 'Adaptadores', color: 'teal-500' }
+                      ].map(cat => (
+                        <button
+                          key={cat.id}
+                          onClick={() => { setActiveCategory(cat.id); setMobileTab('sales_cat'); }}
+                          className={`p-5 rounded-xl border text-center font-semibold text-sm bg-${cat.color}/10 border-${cat.color}/30 hover:bg-${cat.color}/20 text-slate-700 transition`}
+                        >
+                          {cat.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {mobileTab === 'sales_cat' && activeCategory && (
+                  <div className="space-y-4">
+                    <button onClick={() => setMobileTab('sales')} className="text-xs text-slate-500 underline flex items-center gap-1">
+                      &larr; Voltar às categorias
+                    </button>
+
+                    <div className="space-y-3 max-h-96 overflow-y-auto">
+                      {products.filter(p => p.type === activeCategory).map(prod => (
+                        <div key={prod.id} className="flex items-center justify-between p-3 border rounded-lg bg-slate-50">
+                          <div className="flex items-center gap-3">
+                            <img src={prod.image} alt={prod.name} className="w-12 h-12 rounded object-cover border" />
+                            <div>
+                              <p className="font-semibold text-sm text-slate-800">{prod.name}</p>
+                              <p className="text-xs text-slate-500">Estoque: {prod.stock}</p>
+                              <p className="font-bold text-blue-600 text-sm">R$ {prod.price.toFixed(2)}</p>
+                            </div>
+                          </div>
+
+                          {prod.stock > 0 ? (
+                            <button
+                              onClick={() => setActivePaymentModal(prod)}
+                              className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold"
+                            >
+                              Vender
+                            </button>
+                          ) : (
+                            <span className="text-xs text-red-500 font-semibold px-2 py-1 bg-red-50 rounded">Sem estoque</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {mobileTab === 'workshop' && (
+                  <div className="space-y-4">
+                    <div className="flex justify-between items-center pb-2 border-b">
+                      <button onClick={() => setMobileTab('home')} className="text-xs text-slate-500 underline">&larr; Início</button>
+                      <button onClick={() => setActiveOsModal({ action: 'new' })} className="bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded text-xs font-bold">+ Nova OS</button>
+                    </div>
+
+                    <div className="space-y-3">
+                      {osList.map(os => (
+                        <div key={os.id} className="p-3 border rounded-lg bg-slate-50 flex justify-between items-start">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-sm text-slate-800">{os.osNumber}</span>
+                              <span className="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full font-medium">{os.status.replace('_', ' ').toUpperCase()}</span>
+                            </div>
+                            <p className="text-xs text-slate-600 mt-1">{os.clientName} - {os.model}</p>
+                            <p className="text-xs text-slate-500 italic">Defeito: {os.defect}</p>
+                          </div>
+
+                          <button
+                            onClick={() => window.print()}
+                            className="p-2 text-slate-500 hover:text-slate-800 border rounded"
+                            title="Imprimir Comprovante"
+                          >
+                            <Printer size={16} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {mobileTab === 'external' && (
+                  <div className="space-y-4">
+                    <div className="flex justify-between items-center pb-2 border-b">
+                      <button onClick={() => setMobileTab('home')} className="text-xs text-slate-500 underline">&larr; Início</button>
+                      <span className="text-xs font-bold text-slate-700">Frota Externa</span>
+                    </div>
+
+                    <div className="space-y-3">
+                      {extOrders.map(order => (
+                        <div key={order.id} className="p-4 border rounded-lg bg-slate-50 space-y-3">
+                          <div className="flex justify-between items-center border-b pb-2">
+                            <div>
+                              <span className="font-bold text-sm text-slate-800">{order.osNumber}</span>
+                              <p className="text-xs font-semibold text-blue-600">{order.clientName}</p>
+                            </div>
+                            <button
+                              onClick={() => window.print()}
+                              className="px-2 py-1 border rounded text-xs flex items-center gap-1 text-slate-600 hover:bg-white"
+                            >
+                              <Printer size={12} /> Imprimir OS
+                            </button>
+                          </div>
+
+                          <div className="text-xs space-y-1">
+                            <p className="text-slate-600"><strong>Serviço:</strong> {order.serviceType}</p>
+                            <div className="flex justify-between items-center bg-white p-2 rounded border">
+                              <span className="text-slate-700 truncate max-w-[200px]">{order.address}</span>
+                              <a
+                                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.address)}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="flex items-center gap-1 bg-blue-600 text-white px-2 py-1 rounded text-xs font-semibold shrink-0"
+                              >
+                                <Navigation size={12} /> Navegar
+                              </a>
+                            </div>
+                          </div>
+
+                          {!order.paid ? (
+                            <div className="pt-2 border-t flex flex-col gap-2">
+                              <p className="text-xs font-bold text-center text-slate-500">Registrar Recebimento Rota</p>
+                              <div className="grid grid-cols-2 gap-2">
+                                <button onClick={() => handleCompleteExternalService(order.id, 'pix')} className="bg-teal-600 hover:bg-teal-700 text-white py-1.5 rounded text-xs font-bold">Receber Pix</button>
+                                <button onClick={() => handleCompleteExternalService(order.id, 'cartao')} className="bg-slate-700 hover:bg-slate-800 text-white py-1.5 rounded text-xs font-bold">Passar Cartão</button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="pt-2 border-t flex items-center justify-between text-emerald-600 text-xs font-bold">
+                              <span>Pago via {order.paymentMethod.toUpperCase()}</span>
+                              <CheckCircle size={16} />
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {viewMode === 'pc' && (
+              <div className="bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden min-h-[600px] flex">
+                <aside className="w-64 bg-slate-50 border-r border-slate-200 p-4 space-y-4">
+                  <h3 className="font-bold text-slate-800 text-sm tracking-wider uppercase flex items-center gap-2">
+                    <Shield size={16} className="text-blue-600" /> Painel Admin
+                  </h3>
+
+                  <nav className="space-y-1">
+                    {[
+                      { id: 'dashboard', name: 'Dashboard', icon: Monitor },
+                      { id: 'products', name: 'Produtos & Preços', icon: Plus },
+                      { id: 'visits', name: 'Agendar Visitas', icon: Truck },
+                      { id: 'staff', name: 'Funcionários', icon: Users },
+                      { id: 'audit', name: 'Auditoria / Logs', icon: FileText }
+                    ].map(item => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.id}
+                          onClick={() => setAdminTab(item.id)}
+                          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded text-xs font-medium transition ${
+                            adminTab === item.id ? 'bg-blue-600 text-white font-semibold' : 'text-slate-600 hover:bg-slate-100'
+                          }`}
+                        >
+                          <Icon size={16} /> {item.name}
+                        </button>
+                      );
+                    })}
+                  </nav>
+                </aside>
+
+                <div className="flex-1 p-6 overflow-y-auto">
+                  {adminTab === 'dashboard' && (
+                    <div className="space-y-6">
+                      <h2 className="font-bold text-slate-800 text-xl">Visão Geral da Loja</h2>
+                      <div className="grid grid-cols-4 gap-4">
+                        <div className="p-4 bg-slate-50 border rounded-lg">
+                          <p className="text-xs text-slate-500">Total Produtos</p>
+                          <p className="text-2xl font-bold text-slate-800">{products.length}</p>
+                        </div>
+                        <div className="p-4 bg-slate-50 border rounded-lg">
+                          <p className="text-xs text-slate-500">OS na Oficina</p>
+                          <p className="text-2xl font-bold text-slate-800">{osList.length}</p>
+                        </div>
+                        <div className="p-4 bg-slate-50 border rounded-lg">
+                          <p className="text-xs text-slate-500">Visitas Externas</p>
+                          <p className="text-2xl font-bold text-slate-800">{extOrders.length}</p>
+                        </div>
+                        <div className="p-4 bg-slate-50 border rounded-lg">
+                          <p className="text-xs text-slate-500">Funcionários</p>
+                          <p className="text-2xl font-bold text-slate-800">{employees.length}</p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {adminTab === 'products' && (
+                    <div className="space-y-6">
+                      <h2 className="font-bold text-slate-800 text-lg">Gerenciar Produtos</h2>
+                      <form onSubmit={handleAddProduct} className="grid grid-cols-6 gap-3 p-4 bg-slate-50 border rounded-lg items-end">
+                        <div className="col-span-2">
+                          <label className="text-xs text-slate-600 block">Nome do Produto</label>
+                          <input type="text" value={newProdName} onChange={(e) => setNewProdName(e.target.value)} placeholder="Refil, Aparelho, Mangueira..." className="w-full text-xs p-2 border rounded" required />
+                        </div>
+                        <div>
+                          <label className="text-xs text-slate-600 block">Tipo</label>
+                          <select value={newProdType} onChange={(e) => setNewProdType(e.target.value)} className="w-full text-xs p-2 border rounded">
+                            <option value="refil">Refil</option>
+                            <option value="purificador">Aparelho</option>
+                            <option value="mangueira">Mangueira</option>
+                            <option value="adaptador">Adaptador</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-xs text-slate-600 block">Preço (R$)</label>
+                          <input type="number" step="0.01" value={newProdPrice} onChange={(e) => setNewProdPrice(e.target.value)} className="w-full text-xs p-2 border rounded" required />
+                        </div>
+                        <div>
+                          <label className="text-xs text-slate-600 block">Qtd Estoque</label>
+                          <input type="number" value={newProdStock} onChange={(e) => setNewProdStock(e.target.value)} className="w-full text-xs p-2 border rounded" required />
+                        </div>
+                        <button className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 rounded text-xs flex items-center justify-center gap-1">
+                          <Plus size={16} /> Adicionar
+                        </button>
+                      </form>
+
+                      <div className="border rounded-lg overflow-hidden">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr className="bg-slate-100 border-b">
+                              <th className="p-3">Produto</th>
+                              <th className="p-3">Tipo</th>
+                              <th className="p-3">Preço</th>
+                              <th className="p-3">Estoque</th>
+                              <th className="p-3">Ações</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {products.map(p => (
+                              <tr key={p.id} className="border-b">
+                                <td className="p-3 font-medium">{p.name}</td>
+                                <td className="p-3 uppercase">{p.type}</td>
+                                <td className="p-3 font-semibold text-blue-600">R$ {p.price.toFixed(2)}</td>
+                                <td className="p-3">{p.stock}</td>
+                                <td className="p-3">
+                                  <button onClick={() => handleDeleteProduct(p.id)} className="text-red-500 hover:text-red-700">
+                                    <Trash2 size={16} />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  {adminTab === 'visits' && (
+                    <div className="space-y-6">
+                      <h2 className="font-bold text-slate-800 text-lg">Agendar Visita Externa</h2>
+                      <form onSubmit={handleAddVisit} className="p-4 bg-slate-50 border rounded-lg space-y-4">
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <label className="text-xs text-slate-600 block">Nome do Cliente</label>
+                            <input type="text" value={newVisitClient} onChange={(e) => setNewVisitClient(e.target.value)} placeholder="Ex: Carlos Silva" className="w-full text-xs p-2 border rounded" required />
+                          </div>
+                          <div>
+                            <label className="text-xs text-slate-600 block">Telefone (WhatsApp)</label>
+                            <input type="text" value={newVisitPhone} onChange={(e) => setNewVisitPhone(e.target.value)} placeholder="(51) 99999-9999" className="w-full text-xs p-2 border rounded" />
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-xs text-slate-600 block">Endereço Completo</label>
+                          <input type="text" value={newVisitAddress} onChange={(e) => setNewVisitAddress(e.target.value)} placeholder="Rua, Número, Bairro, Cidade - RS" className="w-full text-xs p-2 border rounded" required />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <label className="text-xs text-slate-600 block">Serviço a Executar</label>
+                            <input type="text" value={newVisitService} onChange={(e) => setNewVisitService(e.target.value)} placeholder="Instalação de Purificador, Troca de Refil..." className="w-full text-xs p-2 border rounded" required />
+                          </div>
+                          <div>
+                            <label className="text-xs text-slate-600 block">Técnico Responsável</label>
+                            <select value={newVisitTech} onChange={(e) => setNewVisitTech(e.target.value)} className="w-full text-xs p-2 border rounded">
+                              {employees.map(emp => (
+                                <option key={emp.id} value={emp.name}>{emp.name}</option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <button className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-6 py-2 rounded text-xs flex items-center justify-center gap-1">
+                          <Truck size={16} /> Gerar OS Externa e Agendar
+                        </button>
+                      </form>
+                    </div>
+                  )}
+
+                  {adminTab === 'staff' && (
+                    <div className="space-y-6">
+                      <h2 className="font-bold text-slate-800 text-lg">Gerenciar Funcionários</h2>
+                      <div className="border rounded-lg overflow-hidden">
+                        <table className="w-full text-left border-collapse text-xs">
+                          <thead>
+                            <tr className="bg-slate-100 border-b">
+                              <th className="p-3">Nome</th>
+                              <th className="p-3">Cargo</th>
+                              <th className="p-3">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {employees.map(e => (
+                              <tr key={e.id} className="border-b">
+                                <td className="p-3 font-medium">{e.name}</td>
+                                <td className="p-3">{e.role}</td>
+                                <td className="p-3 text-emerald-600 font-semibold">{e.active ? 'Ativo' : 'Inativo'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  {adminTab === 'audit' && (
+                    <div className="space-y-6">
+                      <h2 className="font-bold text-slate-800 text-lg">Auditoria e Registro de Atividades</h2>
+                      <div className="space-y-2 border-l-2 border-blue-500 pl-4">
+                        {auditLogs.map(log => (
+                          <div key={log.id} className="p-2 bg-slate-50 border rounded text-xs flex justify-between">
+                            <span>{log.action}</span>
+                            <span className="text-slate-500 font-mono">{log.timestamp} - {log.actor}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </main>
+
+          {activePaymentModal && (
+            <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
+              <div className="bg-white rounded-2xl p-6 w-full max-w-sm space-y-4">
+                <h3 className="font-bold text-slate-800 text-lg">Confirmar Pagamento - {activePaymentModal.name}</h3>
+                <p className="text-sm font-semibold text-blue-600">Valor Total: R$ {activePaymentModal.price.toFixed(2)}</p>
+
+                <div className="space-y-2">
+                  <button onClick={() => handleProcessSale(activePaymentModal.id, 'pix')} className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-2.5 rounded flex items-center justify-center gap-2">
+                    <QrCode size={18} /> Pagar com PIX
+                  </button>
+                  <button onClick={() => handleProcessSale(activePaymentModal.id, 'cartao')} className="w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 rounded flex items-center justify-center gap-2">
+                    <CreditCard size={18} /> Passar Cartão (Débito/Crédito)
+                  </button>
+                  <button onClick={() => setActivePaymentModal(null)} className="w-full bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2 rounded">
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {viewMode === 'mobile' && (
+            <div className="print-receipt p-6 bg-white space-y-4">
+              <div className="border-b-2 border-dashed border-slate-900 pb-4 text-center">
+                <h3 className="font-bold text-lg">CASA DOS PURIFICADORES</h3>
+                <p className="text-xs">www.casadospurificadores.com</p>
+              </div>
+
+              <div className="text-xs space-y-2">
+                <p><strong>Operador:</strong> {activeEmployee}</p>
+                <p><strong>Data/Hora:</strong> {new Date().toLocaleString()}</p>
+              </div>
+
+              <div className="border-t-2 border-dashed border-slate-900 pt-4 text-center">
+                <p className="text-xs">Comprovante de Operação</p>
+                <p className="text-lg font-bold">Guarde este ticket.</p>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
