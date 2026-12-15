@@ -26,7 +26,6 @@
   <script type="text/babel">
     const { useState, useEffect, useRef } = React;
 
-    // Componente seguro para ícones Lucide no navegador via UMD
     function Icon({ name, size = 18, className = '' }) {
       const spanRef = useRef(null);
 
@@ -119,42 +118,11 @@
       const [newProdStock, setNewProdStock] = useState('10');
       const [newProdCompat, setNewProdCompat] = useState('Universal');
 
-      const [newOsClient, setNewOsClient] = useState('');
-      const [newOsPhone, setNewOsPhone] = useState('');
-      const [newOsModel, setNewOsModel] = useState('');
-      const [newOsDefect, setNewOsDefect] = useState('');
-
       const [newVisitClient, setNewVisitClient] = useState('');
       const [newVisitPhone, setNewVisitPhone] = useState('');
       const [newVisitAddress, setNewVisitAddress] = useState('');
       const [newVisitService, setNewVisitService] = useState('Instalação');
       const [newVisitTech, setNewVisitTech] = useState('Lucas Dias');
-
-      const handleCreateOs = (e) => {
-        e.preventDefault();
-        if (!newOsClient || !newOsModel || !newOsDefect) return;
-        const nextNum = 3045 + osList.length;
-        const newOs = {
-          id: Date.now(),
-          osNumber: `OS #${nextNum}`,
-          clientName: newOsClient,
-          clientPhone: newOsPhone,
-          category: 'purificador',
-          model: newOsModel,
-          defect: newOsDefect,
-          technician: activeEmployee,
-          status: 'aguardando_orcamento',
-          photos: [],
-          createdAt: new Date().toLocaleString('pt-BR')
-        };
-        setOsList([newOs, ...osList]);
-        setNewOsClient('');
-        setNewOsPhone('');
-        setNewOsModel('');
-        setNewOsDefect('');
-        setActiveOsModal(null);
-        logActivity(activeEmployee, `Abriu ${newOs.osNumber} para ${newOs.clientName}`);
-      };
 
       const handleAddProduct = (e) => {
         e.preventDefault();
@@ -642,38 +610,6 @@
               </div>
             )}
           </main>
-
-          {activeOsModal && (
-            <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
-              <form onSubmit={handleCreateOs} className="bg-white rounded-2xl p-6 w-full max-w-sm space-y-3">
-                <h3 className="font-bold text-slate-800 text-lg">Nova Ordem de Serviço</h3>
-                <div>
-                  <label className="text-xs text-slate-600 block">Cliente</label>
-                  <input type="text" value={newOsClient} onChange={(e) => setNewOsClient(e.target.value)} className="w-full text-xs p-2 border rounded" required />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-600 block">Telefone</label>
-                  <input type="text" value={newOsPhone} onChange={(e) => setNewOsPhone(e.target.value)} className="w-full text-xs p-2 border rounded" />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-600 block">Modelo do Purificador</label>
-                  <input type="text" value={newOsModel} onChange={(e) => setNewOsModel(e.target.value)} className="w-full text-xs p-2 border rounded" required />
-                </div>
-                <div>
-                  <label className="text-xs text-slate-600 block">Defeito Relatado</label>
-                  <input type="text" value={newOsDefect} onChange={(e) => setNewOsDefect(e.target.value)} className="w-full text-xs p-2 border rounded" required />
-                </div>
-                <div className="flex gap-2 pt-2">
-                  <button type="submit" className="flex-1 bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 rounded text-xs">
-                    Salvar OS
-                  </button>
-                  <button type="button" onClick={() => setActiveOsModal(null)} className="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-700 font-semibold py-2 rounded text-xs">
-                    Cancelar
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
 
           {activePaymentModal && (
             <div className="fixed inset-0 bg-slate-900/50 flex items-center justify-center p-4 z-50">
