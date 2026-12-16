@@ -15,6 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -73,9 +74,19 @@
 
   <script>
     (function () {
-      // ======================================================================
-      // CONFIGURAÇÃO PWA (ÍCONE + MANIFEST DINÂMICO + SERVICE WORKER)
-      // ======================================================================
+      const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
+      const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
+      const CLOUD_ROW_ID = 'casa_purificadores_main';
+
+      let supabaseClient = null;
+      try {
+        if (window.supabase && typeof window.supabase.createClient === 'function') {
+          supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        }
+      } catch (err) {
+        supabaseClient = null;
+      }
+
       function buildAppIconDataUrl(size) {
         try {
           const canvas = document.createElement('canvas');
@@ -164,18 +175,11 @@
               "self.addEventListener('fetch', function(e) { e.respondWith(fetch(e.request).catch(function() { return new Response(''); })); });";
             const swBlob = new Blob([swCode], { type: 'application/javascript' });
             const swUrl = URL.createObjectURL(swBlob);
-            navigator.serviceWorker.register(swUrl).catch(function () {
-              // Ignora caso o navegador restrinja blob SW
-            });
+            navigator.serviceWorker.register(swUrl).catch(function () {});
           }
-        } catch (err) {
-          // Ignora falha de manifest dinâmico
-        }
+        } catch (err) {}
       })();
 
-      // ======================================================================
-      // DADOS E ESTADO DO SISTEMA
-      // ======================================================================
       const STORAGE_KEY = 'casa_purificadores_v7';
       const SESSION_KEY = 'casa_purificadores_sessao_v7';
 
@@ -548,50 +552,60 @@
         );
       }
 
-      function loadDb() {
+      function normalizeDb(p) {
+        if (!p || typeof p !== 'object') return cloneData(INITIAL_DB);
+        const funcs =
+          Array.isArray(p.funcionarios) && p.funcionarios.length
+            ? p.funcionarios.map((f, idx) => ({
+                ...f,
+                login: f.login || slugifyLogin(f.nome || 'user' + (idx + 1)),
+                senha: f.senha || '1234',
+                ativo: f.ativo !== false
+              }))
+            : cloneData(INITIAL_DB.funcionarios);
+
+        return {
+          adminAuth:
+            p.adminAuth && p.adminAuth.login
+              ? {
+                  login: String(p.adminAuth.login),
+                  senha: String(p.adminAuth.senha || '1234'),
+                  nome: String(p.adminAuth.nome || 'Administrador')
+                }
+              : cloneData(INITIAL_DB.adminAuth),
+          funcionarios: funcs,
+          produtos:
+            Array.isArray(p.produtos) && p.produtos.length
+              ? p.produtos
+              : cloneData(INITIAL_DB.produtos),
+          ordensServico: Array.isArray(p.ordensServico)
+            ? p.ordensServico
+            : cloneData(INITIAL_DB.ordensServico),
+          visitas: Array.isArray(p.visitas) ? p.visitas : cloneData(INITIAL_DB.visitas),
+          vendas: Array.isArray(p.vendas) ? p.vendas : cloneData(INITIAL_DB.vendas),
+          alertasAoVivo: Array.isArray(p.alertasAoVivo)
+            ? p.alertasAoVivo
+            : cloneData(INITIAL_DB.alertasAoVivo),
+          auditoria: Array.isArray(p.auditoria)
+            ? p.auditoria
+            : cloneData(INITIAL_DB.auditoria)
+        };
+      }
+
+      function loadLocalDb() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
           if (!raw) return cloneData(INITIAL_DB);
-          const p = JSON.parse(raw);
-          const funcs =
-            Array.isArray(p.funcionarios) && p.funcionarios.length
-              ? p.funcionarios.map((f, idx) => ({
-                  ...f,
-                  login: f.login || slugifyLogin(f.nome || 'user' + (idx + 1)),
-                  senha: f.senha || '1234',
-                  ativo: f.ativo !== false
-                }))
-              : cloneData(INITIAL_DB.funcionarios);
-
-          return {
-            adminAuth:
-              p.adminAuth && p.adminAuth.login
-                ? {
-                    login: String(p.adminAuth.login),
-                    senha: String(p.adminAuth.senha || '1234'),
-                    nome: String(p.adminAuth.nome || 'Administrador')
-                  }
-                : cloneData(INITIAL_DB.adminAuth),
-            funcionarios: funcs,
-            produtos:
-              Array.isArray(p.produtos) && p.produtos.length
-                ? p.produtos
-                : cloneData(INITIAL_DB.produtos),
-            ordensServico: Array.isArray(p.ordensServico)
-              ? p.ordensServico
-              : cloneData(INITIAL_DB.ordensServico),
-            visitas: Array.isArray(p.visitas) ? p.visitas : cloneData(INITIAL_DB.visitas),
-            vendas: Array.isArray(p.vendas) ? p.vendas : cloneData(INITIAL_DB.vendas),
-            alertasAoVivo: Array.isArray(p.alertasAoVivo)
-              ? p.alertasAoVivo
-              : cloneData(INITIAL_DB.alertasAoVivo),
-            auditoria: Array.isArray(p.auditoria)
-              ? p.auditoria
-              : cloneData(INITIAL_DB.auditoria)
-          };
+          return normalizeDb(JSON.parse(raw));
         } catch (err) {
           return cloneData(INITIAL_DB);
         }
+      }
+
+      function saveLocalDb(dbObj) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(dbObj));
+        } catch (err) {}
       }
 
       function loadSession() {
@@ -613,9 +627,7 @@
           } else {
             localStorage.removeItem(SESSION_KEY);
           }
-        } catch (err) {
-          // Ignora falha de storage
-        }
+        } catch (err) {}
       }
 
       function getPrefillUserFromUrl() {
@@ -640,7 +652,7 @@
       }
 
       const prefillUser = getPrefillUserFromUrl();
-      const loadedDb = loadDb();
+      const loadedDb = loadLocalDb();
       const loadedSession = loadSession();
 
       let validSession = null;
@@ -659,6 +671,7 @@
 
       const state = {
         db: loadedDb,
+        cloudStatus: supabaseClient ? 'conectando' : 'local',
         sessao: validSession,
         loginUsuarioInput: prefillUser || '',
         loginErro: '',
@@ -697,6 +710,125 @@
         toast: ''
       };
 
+      let isApplyingRemote = false;
+
+      function validateSessionAgainstDb() {
+        if (!state.sessao) return;
+        if (state.sessao.role === 'admin') {
+          state.sessao.nome = state.db.adminAuth.nome;
+          saveSession(state.sessao);
+        } else if (state.sessao.role === 'funcionario') {
+          const found = state.db.funcionarios.find((f) => f.id === state.sessao.id);
+          if (!found || found.ativo === false) {
+            state.sessao = null;
+            saveSession(null);
+          } else {
+            state.sessao.nome = found.nome;
+            saveSession(state.sessao);
+          }
+        }
+      }
+
+      async function saveDb() {
+        saveLocalDb(state.db);
+        if (!supabaseClient || isApplyingRemote) return;
+        try {
+          const { error } = await supabaseClient
+            .from('app_state')
+            .upsert(
+              {
+                id: CLOUD_ROW_ID,
+                dados: state.db,
+                updated_at: new Date().toISOString()
+              },
+              { onConflict: 'id' }
+            );
+          state.cloudStatus = error ? 'erro' : 'online';
+        } catch (err) {
+          state.cloudStatus = 'erro';
+        }
+      }
+
+      async function syncFromCloud() {
+        if (!supabaseClient) {
+          state.cloudStatus = 'local';
+          return;
+        }
+        try {
+          const { data, error } = await supabaseClient
+            .from('app_state')
+            .select('dados')
+            .eq('id', CLOUD_ROW_ID)
+            .maybeSingle();
+
+          if (error) {
+            state.cloudStatus = 'erro';
+            render();
+            return;
+          }
+
+          if (data && data.dados) {
+            isApplyingRemote = true;
+            state.db = normalizeDb(data.dados);
+            saveLocalDb(state.db);
+            validateSessionAgainstDb();
+            isApplyingRemote = false;
+            state.cloudStatus = 'online';
+            render();
+          } else {
+            await supabaseClient
+              .from('app_state')
+              .upsert(
+                {
+                  id: CLOUD_ROW_ID,
+                  dados: state.db,
+                  updated_at: new Date().toISOString()
+                },
+                { onConflict: 'id' }
+              );
+            state.cloudStatus = 'online';
+            render();
+          }
+        } catch (err) {
+          state.cloudStatus = 'erro';
+          render();
+        }
+      }
+
+      if (supabaseClient) {
+        syncFromCloud();
+        try {
+          supabaseClient
+            .channel('app_state_realtime')
+            .on(
+              'postgres_changes',
+              {
+                event: '*',
+                schema: 'public',
+                table: 'app_state',
+                filter: 'id=eq.' + CLOUD_ROW_ID
+              },
+              function (payload) {
+                const novoDados = payload && payload.new && payload.new.dados;
+                if (!novoDados) return;
+                isApplyingRemote = true;
+                state.db = normalizeDb(novoDados);
+                saveLocalDb(state.db);
+                validateSessionAgainstDb();
+                isApplyingRemote = false;
+                state.cloudStatus = 'online';
+                render();
+              }
+            )
+            .subscribe(function (status) {
+              if (status === 'SUBSCRIBED') {
+                state.cloudStatus = 'online';
+                render();
+              }
+            });
+        } catch (err) {}
+      }
+
       window.addEventListener('beforeinstallprompt', function (e) {
         e.preventDefault();
         state.deferredInstallPrompt = e;
@@ -733,14 +865,6 @@
           state.toast = '';
           render();
         }, 3200);
-      }
-
-      function saveDb() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.db));
-        } catch (err) {
-          // Mantém estado em memória
-        }
       }
 
       function addAudit(tipo, acao, responsavel, detalhe) {
@@ -806,15 +930,23 @@
         );
       }
 
-      // ======================================================================
-      // BARRA DE INSTALAÇÃO DO APLICATIVO (PC ÁREA DE TRABALHO / CELULAR)
-      // ======================================================================
+      function cloudBadgeHtml() {
+        if (state.cloudStatus === 'online') {
+          return '<span class="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">NUVEM ONLINE</span>';
+        }
+        if (state.cloudStatus === 'conectando') {
+          return '<span class="text-[10px] font-black bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full">SINCRONIZANDO...</span>';
+        }
+        if (state.cloudStatus === 'erro') {
+          return '<span class="text-[10px] font-black bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">LOCAL / VERIFICAR TABELA</span>';
+        }
+        return '<span class="text-[10px] font-black bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full">LOCAL</span>';
+      }
+
       function renderInstallBanner(context) {
         if (state.isAppInstalled || state.dismissInstallBanner) return '';
         const isPc = context === 'pc';
-        const titulo = isPc
-          ? 'Instalar na Área de Trabalho'
-          : 'Instalar Aplicativo';
+        const titulo = isPc ? 'Instalar na Área de Trabalho' : 'Instalar Aplicativo';
         const sub = isPc
           ? 'Cria um atalho direto na área de trabalho para abrir como programa'
           : 'Adiciona o ícone na tela inicial do aparelho';
@@ -967,9 +1099,6 @@
         reader.readAsDataURL(file);
       }
 
-      // ======================================================================
-      // TELA DE LOGIN ÚNICA (IDENTIFICA AUTOMATICAMENTE ADMIN OU FUNCIONÁRIO)
-      // ======================================================================
       function renderLogin() {
         const erroHtml = state.loginErro
           ? '<div class="bg-red-50 border border-red-200 text-red-700 text-xs font-bold px-3 py-2.5 rounded-xl">' +
@@ -983,6 +1112,9 @@
           '<div class="p-6 pb-4 bg-slate-50 border-b border-slate-200 flex flex-col items-center text-center">' +
           brandLogoHtml(false) +
           '<p class="text-xs font-semibold text-slate-600 mt-3">Entre com seu login e senha</p>' +
+          '<div class="mt-2">' +
+          cloudBadgeHtml() +
+          '</div>' +
           '</div>' +
           '<div class="p-6 space-y-4">' +
           renderInstallBanner('login') +
@@ -1006,9 +1138,6 @@
         );
       }
 
-      // ======================================================================
-      // RENDERIZAÇÃO MODO CELULAR (FUNCIONÁRIO LOGADO)
-      // ======================================================================
       function renderMobile() {
         const operadorNome = getOperadorNome();
         let bodyHtml = '';
@@ -1629,9 +1758,6 @@
         );
       }
 
-      // ======================================================================
-      // RENDERIZAÇÃO PAINEL ADMIN (FUNCIONA NO PC E NO CELULAR)
-      // ======================================================================
       function renderPc() {
         const tabs = [
           { id: 'dashboard', label: 'Painel & Alertas' },
@@ -2247,9 +2373,6 @@
         );
       }
 
-      // ======================================================================
-      // MODAIS (FUNCIONÁRIO ENGRENAGEM, PRODUTO ENGRENAGEM, INSTALAÇÃO, ETC.)
-      // ======================================================================
       function renderModals() {
         let html = '';
 
@@ -2731,9 +2854,6 @@
         return html;
       }
 
-      // ======================================================================
-      // RENDER PRINCIPAL
-      // ======================================================================
       function render() {
         const root = document.getElementById('root');
         if (!root) return;
@@ -2754,7 +2874,10 @@
           ? renderInstallBanner('pc') +
             '<header class="bg-slate-900 text-white px-4 py-2.5 sticky top-0 z-30 shadow no-print">' +
             '<div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">' +
+            '<div class="flex items-center gap-2">' +
             '<span class="text-xs font-bold text-slate-300">Casa dos Purificadores • Painel Administrador</span>' +
+            cloudBadgeHtml() +
+            '</div>' +
             '<div class="flex items-center gap-2">' +
             '<span class="text-[11px] font-semibold text-emerald-400">● ' +
             esc(state.db.adminAuth.nome) +
@@ -2803,9 +2926,6 @@
         };
       }
 
-      // ======================================================================
-      // EVENTOS GLOBAIS (DELEGAÇÃO SEGURA)
-      // ======================================================================
       document.addEventListener('change', function (e) {
         const target = e.target;
         if (!(target instanceof HTMLElement)) return;
@@ -3232,18 +3352,14 @@
           if (state.inviteModal) {
             try {
               if (navigator.clipboard) navigator.clipboard.writeText(state.inviteModal.link);
-            } catch (err) {
-              // Ignora bloqueio de clipboard
-            }
+            } catch (err) {}
             notify('Link copiado!');
           }
         } else if (act === 'copy-invite-msg') {
           if (state.inviteModal) {
             try {
               if (navigator.clipboard) navigator.clipboard.writeText(state.inviteModal.mensagem);
-            } catch (err) {
-              // Ignora bloqueio de clipboard
-            }
+            } catch (err) {}
             notify('Link, login e senha copiados!');
           }
         } else if (act === 'go-mobile') {
@@ -3364,9 +3480,7 @@
               : 'https://www.google.com/maps/dir/?api=1&destination=' + q;
           try {
             window.open(url, '_blank', 'noopener,noreferrer');
-          } catch (err) {
-            // Ignora bloqueio de popup
-          }
+          } catch (err) {}
           state.ultimoNav = {
             id: vis.id,
             label: (app === 'waze' ? 'Waze' : 'Google Maps') + ': ' + vis.endereco
@@ -3379,9 +3493,7 @@
           if (!vis) return;
           try {
             if (navigator.clipboard) navigator.clipboard.writeText(vis.endereco || '');
-          } catch (err) {
-            // Ignora bloqueio de clipboard
-          }
+          } catch (err) {}
           state.ultimoNav = { id: vis.id, label: 'Copiado: ' + vis.endereco };
           state.navMenuVisitaId = null;
           render();
@@ -3533,17 +3645,13 @@
             '5802BR';
           try {
             if (navigator.clipboard) navigator.clipboard.writeText(code);
-          } catch (err) {
-            // Ignora bloqueio de clipboard
-          }
+          } catch (err) {}
           notify('PIX Copia e Cola copiado!');
         } else if (act === 'copy-whats') {
           if (state.whatsModal) {
             try {
               if (navigator.clipboard) navigator.clipboard.writeText(state.whatsModal.texto);
-            } catch (err) {
-              // Ignora bloqueio de clipboard
-            }
+            } catch (err) {}
             notify('Texto copiado!');
           }
         } else if (act === 'window-print') {
