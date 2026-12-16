@@ -77,7 +77,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.15-v9';
+      const APP_BUILD_ID = '2026.12.16-v10';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -152,7 +152,6 @@
           } catch (err) {}
         }
 
-        // Verifica logo ao abrir, ao voltar para o app e a cada 60 segundos
         setTimeout(function () {
           checkServerVersion(true);
         }, 1200);
@@ -173,12 +172,26 @@
       })();
 
       let supabaseClient = null;
+      let initErrorMsg = '';
       try {
         if (window.supabase && typeof window.supabase.createClient === 'function') {
-          supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+          supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+            auth: {
+              persistSession: false,
+              autoRefreshToken: false
+            },
+            global: {
+              headers: {
+                apikey: SUPABASE_KEY
+              }
+            }
+          });
+        } else {
+          initErrorMsg = 'Biblioteca do Supabase não carregou (verifique a internet).';
         }
       } catch (err) {
         supabaseClient = null;
+        initErrorMsg = (err && err.message) || 'Erro ao inicializar cliente Supabase.';
       }
 
       function buildAppIconDataUrl(size) {
@@ -781,8 +794,8 @@
 
       const state = {
         db: loadedDb,
-        cloudStatus: supabaseClient ? 'conectando' : 'local',
-        cloudErrorMsg: '',
+        cloudStatus: supabaseClient ? 'conectando' : 'erro',
+        cloudErrorMsg: initErrorMsg || '',
         sessao: validSession,
         loginUsuarioInput: prefillUser || '',
         loginErro: '',
@@ -857,7 +870,7 @@
             );
           if (error) {
             state.cloudStatus = 'erro';
-            state.cloudErrorMsg = error.message || 'Erro ao gravar no Supabase';
+            state.cloudErrorMsg = (error.code ? '[' + error.code + '] ' : '') + (error.message || 'Erro ao gravar no Supabase');
           } else {
             state.cloudStatus = 'online';
             state.cloudErrorMsg = '';
@@ -872,9 +885,12 @@
 
       async function syncFromCloud(showToast) {
         if (!supabaseClient) {
-          state.cloudStatus = 'local';
+          state.cloudStatus = 'erro';
+          render();
           return;
         }
+        state.cloudStatus = 'conectando';
+        render();
         try {
           const { data, error } = await supabaseClient
             .from('app_state')
@@ -884,7 +900,7 @@
 
           if (error) {
             state.cloudStatus = 'erro';
-            state.cloudErrorMsg = error.message || 'Erro ao ler app_state';
+            state.cloudErrorMsg = (error.code ? '[' + error.code + '] ' : '') + (error.message || 'Erro ao ler app_state');
             render();
             if (showToast) notify('Erro nuvem: ' + state.cloudErrorMsg);
             return;
@@ -913,10 +929,12 @@
               );
             if (upRes && upRes.error) {
               state.cloudStatus = 'erro';
-              state.cloudErrorMsg = upRes.error.message || 'Erro ao inicializar linha';
+              state.cloudErrorMsg = (upRes.error.code ? '[' + upRes.error.code + '] ' : '') + (upRes.error.message || 'Erro ao criar linha inicial');
+              if (showToast) notify('Erro nuvem: ' + state.cloudErrorMsg);
             } else {
               state.cloudStatus = 'online';
               state.cloudErrorMsg = '';
+              if (showToast) notify('Nuvem conectada com sucesso!');
             }
             render();
           }
@@ -924,6 +942,7 @@
           state.cloudStatus = 'erro';
           state.cloudErrorMsg = (err && err.message) || 'Sem conexão com Supabase';
           render();
+          if (showToast) notify('Erro nuvem: ' + state.cloudErrorMsg);
         }
       }
 
@@ -963,6 +982,7 @@
             .subscribe(function (status) {
               if (status === 'SUBSCRIBED') {
                 state.cloudStatus = 'online';
+                state.cloudErrorMsg = '';
                 render();
               }
             });
@@ -1004,7 +1024,7 @@
         toastTimer = setTimeout(() => {
           state.toast = '';
           render();
-        }, 3200);
+        }, 4200);
       }
 
       function addAudit(tipo, acao, responsavel, detalhe) {
@@ -1077,14 +1097,21 @@
         if (state.cloudStatus === 'conectando') {
           return '<span class="text-[10px] font-black bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full">SINCRONIZANDO...</span>';
         }
-        if (state.cloudStatus === 'erro') {
-          return (
-            '<button type="button" data-action="sync-now" title="' +
-            esc(state.cloudErrorMsg || 'Erro ao conectar') +
-            '" class="text-[10px] font-black bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full cursor-pointer">ERRO NUVEM (TOQUE P/ TENTAR)</button>'
-          );
-        }
-        return '<span class="text-[10px] font-black bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full">LOCAL</span>';
+        return (
+          '<button type="button" data-action="sync-now" title="' +
+          esc(state.cloudErrorMsg || 'Erro ao conectar') +
+          '" class="text-[10px] font-black bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full cursor-pointer">ERRO NUVEM (TOQUE P/ TENTAR)</button>'
+        );
+      }
+
+      function cloudErrorDetailHtml() {
+        if (state.cloudStatus !== 'erro' || !state.cloudErrorMsg) return '';
+        return (
+          '<div class="mt-2 bg-red-50 border border-red-200 text-red-700 text-[10px] font-bold px-2.5 py-1.5 rounded-xl break-words">' +
+          'Detalhe: ' +
+          esc(state.cloudErrorMsg) +
+          '</div>'
+        );
       }
 
       function renderInstallBanner(context) {
@@ -1262,6 +1289,7 @@
           esc(APP_BUILD_ID) +
           '</span>' +
           '</div>' +
+          cloudErrorDetailHtml() +
           '</div>' +
           '<div class="p-6 space-y-4">' +
           renderInstallBanner('login') +
@@ -1896,6 +1924,7 @@
           '</span>' +
           '</div>' +
           '</div>' +
+          cloudErrorDetailHtml() +
           '</div>' +
           '<div class="flex-1 overflow-y-auto p-4 space-y-4">' +
           bodyHtml +
@@ -2001,6 +2030,7 @@
             '<div>' +
             '<h1 class="text-xl font-black text-slate-900">Painel do Administrador</h1>' +
             '<p class="text-xs text-slate-500">Visão completa de vendas, recebimentos externos, estoque e equipe</p>' +
+            cloudErrorDetailHtml() +
             '</div>' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">' +
             '<div class="p-4 rounded-2xl border border-slate-200 bg-slate-50"><div class="text-xs font-semibold text-slate-500">Vendas Balcão</div><div class="text-2xl font-black text-slate-900 mt-1">' +
