@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <meta name="theme-color" content="#1B75BC" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -74,9 +77,100 @@
 
   <script>
     (function () {
+      const APP_BUILD_ID = '2026.12.15-v9';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
+
+      // --- AUTO-ATUALIZAÇÃO AUTOMÁTICA PARA APP INSTALADO (PWA) ---
+      (function setupAutoUpdater() {
+        let initialFingerprint = null;
+        let isReloading = false;
+
+        function extractFingerprint(htmlText) {
+          const match = String(htmlText || '').match(/APP_BUILD_ID\s*=\s*['"]([^'"]+)['"]/);
+          if (match && match[1]) return match[1];
+          return String((htmlText || '').length);
+        }
+
+        function forceHardReload() {
+          if (isReloading) return;
+          isReloading = true;
+          try {
+            if ('caches' in window) {
+              caches.keys().then(function (keys) {
+                keys.forEach(function (k) {
+                  caches.delete(k);
+                });
+              });
+            }
+          } catch (err) {}
+
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('_v', String(Date.now()));
+            window.location.replace(url.toString());
+          } catch (err) {
+            window.location.reload();
+          }
+        }
+
+        async function checkServerVersion(triggerReloadOnDiff) {
+          if (isReloading) return;
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+          try {
+            const baseUrl = window.location.origin + window.location.pathname;
+            const probeUrl = baseUrl + (baseUrl.includes('?') ? '&' : '?') + '_chk=' + Date.now();
+            const res = await fetch(probeUrl, {
+              method: 'GET',
+              cache: 'no-store',
+              headers: {
+                'Cache-Control': 'no-cache, no-store, must-revalidate',
+                Pragma: 'no-cache'
+              }
+            });
+            if (!res.ok) return;
+            const text = await res.text();
+            if (!text || text.indexOf('CASA DOS PURIFICADORES') === -1) return;
+
+            const serverFp = extractFingerprint(text);
+            if (serverFp && serverFp !== APP_BUILD_ID && triggerReloadOnDiff) {
+              const banner = document.createElement('div');
+              banner.style.cssText =
+                'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;background:#1B75BC;color:#fff;padding:10px 16px;border-radius:14px;font:700 12px Inter,sans-serif;box-shadow:0 10px 25px rgba(0,0,0,0.25);';
+              banner.textContent = 'Atualizando aplicativo para a versão mais recente...';
+              document.body.appendChild(banner);
+              setTimeout(forceHardReload, 600);
+              return;
+            }
+
+            if (initialFingerprint === null) {
+              initialFingerprint = serverFp;
+            } else if (serverFp !== initialFingerprint && triggerReloadOnDiff) {
+              forceHardReload();
+            }
+          } catch (err) {}
+        }
+
+        // Verifica logo ao abrir, ao voltar para o app e a cada 60 segundos
+        setTimeout(function () {
+          checkServerVersion(true);
+        }, 1200);
+
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') {
+            checkServerVersion(true);
+          }
+        });
+
+        window.addEventListener('focus', function () {
+          checkServerVersion(true);
+        });
+
+        setInterval(function () {
+          checkServerVersion(true);
+        }, 60000);
+      })();
 
       let supabaseClient = null;
       try {
@@ -172,10 +266,15 @@
             const swCode =
               "self.addEventListener('install', function(e) { self.skipWaiting(); });" +
               "self.addEventListener('activate', function(e) { e.waitUntil(self.clients.claim()); });" +
-              "self.addEventListener('fetch', function(e) { e.respondWith(fetch(e.request).catch(function() { return new Response(''); })); });";
+              "self.addEventListener('fetch', function(e) { e.respondWith(fetch(e.request, { cache: 'no-store' }).catch(function() { return new Response(''); })); });";
             const swBlob = new Blob([swCode], { type: 'application/javascript' });
             const swUrl = URL.createObjectURL(swBlob);
-            navigator.serviceWorker.register(swUrl).catch(function () {});
+            navigator.serviceWorker
+              .register(swUrl)
+              .then(function (reg) {
+                if (reg && typeof reg.update === 'function') reg.update();
+              })
+              .catch(function () {});
           }
         } catch (err) {}
       })();
@@ -683,6 +782,7 @@
       const state = {
         db: loadedDb,
         cloudStatus: supabaseClient ? 'conectando' : 'local',
+        cloudErrorMsg: '',
         sessao: validSession,
         loginUsuarioInput: prefillUser || '',
         loginErro: '',
@@ -755,13 +855,22 @@
               },
               { onConflict: 'id' }
             );
-          state.cloudStatus = error ? 'erro' : 'online';
+          if (error) {
+            state.cloudStatus = 'erro';
+            state.cloudErrorMsg = error.message || 'Erro ao gravar no Supabase';
+          } else {
+            state.cloudStatus = 'online';
+            state.cloudErrorMsg = '';
+          }
+          render();
         } catch (err) {
           state.cloudStatus = 'erro';
+          state.cloudErrorMsg = (err && err.message) || 'Falha de rede com Supabase';
+          render();
         }
       }
 
-      async function syncFromCloud() {
+      async function syncFromCloud(showToast) {
         if (!supabaseClient) {
           state.cloudStatus = 'local';
           return;
@@ -775,7 +884,9 @@
 
           if (error) {
             state.cloudStatus = 'erro';
+            state.cloudErrorMsg = error.message || 'Erro ao ler app_state';
             render();
+            if (showToast) notify('Erro nuvem: ' + state.cloudErrorMsg);
             return;
           }
 
@@ -786,9 +897,11 @@
             validateSessionAgainstDb();
             isApplyingRemote = false;
             state.cloudStatus = 'online';
+            state.cloudErrorMsg = '';
             render();
+            if (showToast) notify('Dados sincronizados da nuvem!');
           } else {
-            await supabaseClient
+            const upRes = await supabaseClient
               .from('app_state')
               .upsert(
                 {
@@ -798,17 +911,31 @@
                 },
                 { onConflict: 'id' }
               );
-            state.cloudStatus = 'online';
+            if (upRes && upRes.error) {
+              state.cloudStatus = 'erro';
+              state.cloudErrorMsg = upRes.error.message || 'Erro ao inicializar linha';
+            } else {
+              state.cloudStatus = 'online';
+              state.cloudErrorMsg = '';
+            }
             render();
           }
         } catch (err) {
           state.cloudStatus = 'erro';
+          state.cloudErrorMsg = (err && err.message) || 'Sem conexão com Supabase';
           render();
         }
       }
 
       if (supabaseClient) {
-        syncFromCloud();
+        syncFromCloud(false);
+
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') {
+            syncFromCloud(false);
+          }
+        });
+
         try {
           supabaseClient
             .channel('app_state_realtime')
@@ -829,6 +956,7 @@
                 validateSessionAgainstDb();
                 isApplyingRemote = false;
                 state.cloudStatus = 'online';
+                state.cloudErrorMsg = '';
                 render();
               }
             )
@@ -944,13 +1072,17 @@
 
       function cloudBadgeHtml() {
         if (state.cloudStatus === 'online') {
-          return '<span class="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">NUVEM ONLINE</span>';
+          return '<button type="button" data-action="sync-now" title="Toque para sincronizar agora" class="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full cursor-pointer">NUVEM ONLINE ↻</button>';
         }
         if (state.cloudStatus === 'conectando') {
           return '<span class="text-[10px] font-black bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full">SINCRONIZANDO...</span>';
         }
         if (state.cloudStatus === 'erro') {
-          return '<span class="text-[10px] font-black bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">LOCAL / VERIFICAR TABELA</span>';
+          return (
+            '<button type="button" data-action="sync-now" title="' +
+            esc(state.cloudErrorMsg || 'Erro ao conectar') +
+            '" class="text-[10px] font-black bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full cursor-pointer">ERRO NUVEM (TOQUE P/ TENTAR)</button>'
+          );
         }
         return '<span class="text-[10px] font-black bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full">LOCAL</span>';
       }
@@ -1124,8 +1256,11 @@
           '<div class="p-6 pb-4 bg-slate-50 border-b border-slate-200 flex flex-col items-center text-center">' +
           brandLogoHtml(false) +
           '<p class="text-xs font-semibold text-slate-600 mt-3">Entre com seu login e senha</p>' +
-          '<div class="mt-2">' +
+          '<div class="mt-2 flex items-center gap-1.5">' +
           cloudBadgeHtml() +
+          '<span class="text-[9px] font-bold text-slate-400">v' +
+          esc(APP_BUILD_ID) +
+          '</span>' +
           '</div>' +
           '</div>' +
           '<div class="p-6 space-y-4">' +
@@ -1754,9 +1889,12 @@
           '</div>' +
           '<div class="flex items-center justify-between text-[11px]">' +
           '<button type="button" data-action="go-mobile" data-screen="home" class="font-extrabold text-[#1B75BC] hover:underline cursor-pointer">⌂ Tela Inicial</button>' +
+          '<div class="flex items-center gap-1.5">' +
+          cloudBadgeHtml() +
           '<span class="text-slate-700 font-bold">● ' +
           esc(operadorNome) +
           '</span>' +
+          '</div>' +
           '</div>' +
           '</div>' +
           '<div class="flex-1 overflow-y-auto p-4 space-y-4">' +
@@ -2959,6 +3097,9 @@
             '<div class="flex items-center gap-2">' +
             '<span class="text-xs font-bold text-slate-300">Casa dos Purificadores • Painel Administrador</span>' +
             cloudBadgeHtml() +
+            '<span class="text-[10px] text-slate-500 hidden sm:inline">v' +
+            esc(APP_BUILD_ID) +
+            '</span>' +
             '</div>' +
             '<div class="flex items-center gap-2">' +
             '<span class="text-[11px] font-semibold text-emerald-400">● ' +
@@ -3362,7 +3503,9 @@
         const act = el.getAttribute('data-action');
         const id = el.getAttribute('data-id');
 
-        if (act === 'del-audit-item') {
+        if (act === 'sync-now') {
+          syncFromCloud(true);
+        } else if (act === 'del-audit-item') {
           state.db.auditoria = state.db.auditoria.filter((a) => a.id !== id);
           saveDb();
           render();
