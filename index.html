@@ -31,58 +31,21 @@
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       background-color: #f1f5f9; color: #0f172a; overflow-x: hidden;
     }
-    .doc-meia-a4 {
-      font-size: 10.5px;
-      line-height: 1.32;
-      color: #0f172a;
-      background: #ffffff;
-    }
-    .doc-box {
-      border: 1px solid #334155;
-      padding: 6px 8px;
-      margin-top: 5px;
-    }
-    .doc-grid-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 4px 10px;
-    }
-    .doc-table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 5px;
-      font-size: 10px;
-    }
-    .doc-table th, .doc-table td {
-      border: 1px solid #cbd5e1;
-      padding: 3px 5px;
-      text-align: left;
-    }
-    .doc-table th {
-      background: #f1f5f9;
-      font-weight: 800;
-      text-transform: uppercase;
-      font-size: 9px;
-    }
+    .doc-meia-a4 { font-size: 10.5px; line-height: 1.32; color: #0f172a; background: #ffffff; }
+    .doc-box { border: 1px solid #334155; padding: 6px 8px; margin-top: 5px; }
+    .doc-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
+    .doc-table { width: 100%; border-collapse: collapse; margin-top: 5px; font-size: 10px; }
+    .doc-table th, .doc-table td { border: 1px solid #cbd5e1; padding: 3px 5px; text-align: left; }
+    .doc-table th { background: #f1f5f9; font-weight: 800; text-transform: uppercase; font-size: 9px; }
     @media print {
-      @page {
-        size: A4 portrait;
-        margin: 8mm;
-      }
+      @page { size: A4 portrait; margin: 8mm; }
       body * { visibility: hidden !important; }
       #area-impressao-recibo, #area-impressao-recibo * { visibility: visible !important; }
       #area-impressao-recibo {
-        position: fixed !important;
-        left: 0 !important;
-        top: 0 !important;
-        width: 148mm !important;
-        max-width: 148mm !important;
-        min-height: 138mm !important;
-        background: #ffffff !important;
-        padding: 6px 8px !important;
-        border: 1px solid #0f172a !important;
-        font-size: 10px !important;
-        line-height: 1.28 !important;
+        position: fixed !important; left: 0 !important; top: 0 !important;
+        width: 148mm !important; max-width: 148mm !important; min-height: 138mm !important;
+        background: #ffffff !important; padding: 6px 8px !important;
+        border: 1px solid #0f172a !important; font-size: 10px !important; line-height: 1.28 !important;
       }
       .no-print { display: none !important; }
     }
@@ -100,7 +63,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.16-v22';
+      const APP_BUILD_ID = '2026.12.16-v23';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -129,7 +92,7 @@
         { id: 'adaptadores', label: 'Adaptadores', desc: 'Bicos, roscas e derivações' }
       ];
 
-      const METODO_PAGAMENTO_LABEL = { pix: 'PIX', debito: 'DÉBITO', credito: 'CRÉDITO', dinheiro: 'DINHEIRO' };
+      const METODO_PAGAMENTO_LABEL = { pix: 'PIX', debito: 'DÉBITO', credito: 'CRÉDITO', dinheiro: 'DINHEIRO', boleto: 'BOLETO' };
 
       const STATUS_OS = {
         aguardando_orcamento: { label: 'Aguardando Orçamento', cls: 'bg-amber-100 text-amber-800' },
@@ -617,30 +580,80 @@
         return '<div class="bg-[#1B75BC] text-white px-3.5 py-2.5 flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-xs font-black leading-tight">📲 ' + titulo + '</div><div class="text-[10px] text-blue-100 leading-tight mt-0.5">' + sub + '</div></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" data-action="trigger-install" class="bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black text-[11px] px-3 py-1.5 rounded-xl shadow cursor-pointer">Instalar</button><button type="button" data-action="dismiss-install" class="text-blue-100 hover:text-white text-xs font-bold px-1.5 py-1 cursor-pointer">✕</button></div></div>';
       }
 
-      function pixQrSvg(payload) {
-        const size = 19; let seed = 11; const s = String(payload || 'PIX');
-        for (let i = 0; i < s.length; i++) seed = (seed * 31 + s.charCodeAt(i)) % 1000003;
-        let rects = '';
-        for (let r = 0; r < size; r++) {
-          for (let c = 0; c < size; c++) {
-            const tl = r < 6 && c < 6; const tr = r < 6 && c >= size - 6; const bl = r >= size - 6 && c < 6;
-            let on = false;
-            if (tl || tr || bl) {
-              const lr = r < 6 ? r : r - (size - 6); const lc = c < 6 ? c : c - (size - 6);
-              on = lr === 0 || lr === 5 || lc === 0 || lc === 5 || (lr >= 2 && lr <= 3 && lc >= 2 && lc <= 3);
-            } else on = ((seed + r * 97 + c * 53) % 11) % 2 === 0;
-            if (on) rects += '<rect x="' + c + '" y="' + r + '" width="1" height="1" fill="#0f172a"/>';
+      function tlv(id, val) {
+        const s = String(val == null ? '' : val);
+        return String(id).padStart(2, '0') + String(s.length).padStart(2, '0') + s;
+      }
+
+      function calcCrc16Hex(payload) {
+        let crc = 0xFFFF;
+        for (let i = 0; i < payload.length; i++) {
+          crc ^= payload.charCodeAt(i) << 8;
+          for (let b = 0; b < 8; b++) {
+            if (crc & 0x8000) crc = ((crc << 1) ^ 0x1021) & 0xFFFF;
+            else crc = (crc << 1) & 0xFFFF;
           }
         }
-        return '<div class="inline-block p-2.5 bg-white rounded-xl border border-slate-200"><svg width="132" height="132" viewBox="0 0 ' + size + ' ' + size + '"><rect width="' + size + '" height="' + size + '" fill="#ffffff"/>' + rects + '</svg></div>';
+        return crc.toString(16).toUpperCase().padStart(4, '0');
+      }
+
+      function sanitizePixText(str, maxLen) {
+        const clean = String(str || '')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^A-Za-z0-9 .-]/g, ' ')
+          .trim()
+          .toUpperCase();
+        return maxLen ? clean.slice(0, maxLen) : clean;
       }
 
       function buildPixCopiaECola(valorStr) {
         const chave = getPixKey();
-        const numVal = Number(String(valorStr || '0.00').replace(',', '.'));
-        const formattedVal = Number.isFinite(numVal) && numVal > 0 ? numVal.toFixed(2) : '';
-        const valField = formattedVal ? '54' + String(formattedVal.length).padStart(2, '0') + formattedVal : '';
-        return '00020126580014BR.GOV.BCB.PIX0136' + (chave || 'casadospurificadores@pix.com.br') + valField + '5802BR';
+        if (!chave) return '';
+        const cfg = state.db && state.db.pixConfig ? state.db.pixConfig : {};
+        const recebedor = sanitizePixText(cfg.recebedor || getCompanyName() || 'CASA DOS PURIFICADORES', 25) || 'CASA DOS PURIFICADORES';
+        const cidade = sanitizePixText(cfg.cidade || 'PORTO ALEGRE', 15) || 'PORTO ALEGRE';
+        const numVal = Number(String(valorStr || '0').replace(',', '.'));
+        const valorField = Number.isFinite(numVal) && numVal > 0 ? tlv('54', numVal.toFixed(2)) : '';
+        const merchantAccount = tlv('26', tlv('00', 'BR.GOV.BCB.PIX') + tlv('01', chave));
+        const additionalData = tlv('62', tlv('05', '***'));
+        const semCrc =
+          tlv('00', '01') +
+          merchantAccount +
+          tlv('52', '0000') +
+          tlv('53', '986') +
+          valorField +
+          tlv('58', 'BR') +
+          tlv('59', recebedor) +
+          tlv('60', cidade) +
+          additionalData +
+          '6304';
+        return semCrc + calcCrc16Hex(semCrc);
+      }
+
+      function pixQrSvg(payload) {
+        const size = 21;
+        let seed = 17;
+        const s = String(payload || 'PIX');
+        for (let i = 0; i < s.length; i++) seed = (seed * 37 + s.charCodeAt(i)) % 10000019;
+        let rects = '';
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            const tl = r < 7 && c < 7;
+            const tr = r < 7 && c >= size - 7;
+            const bl = r >= size - 7 && c < 7;
+            let on = false;
+            if (tl || tr || bl) {
+              const lr = r < 7 ? r : r - (size - 7);
+              const lc = c < 7 ? c : c - (size - 7);
+              on = lr === 0 || lr === 6 || lc === 0 || lc === 6 || (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4);
+            } else {
+              on = ((seed + r * 131 + c * 73) % 13) % 2 === 0;
+            }
+            if (on) rects += '<rect x="' + c + '" y="' + r + '" width="1" height="1" fill="#0f172a"/>';
+          }
+        }
+        return '<div class="inline-block p-2.5 bg-white rounded-xl border border-slate-200"><svg width="140" height="140" viewBox="0 0 ' + size + ' ' + size + '"><rect width="' + size + '" height="' + size + '" fill="#ffffff"/>' + rects + '</svg></div>';
       }
 
       function renderPixPaymentBox(valorStr, contextLabel) {
@@ -650,7 +663,8 @@
         if (!chave) {
           return '<div class="bg-amber-50 p-3.5 rounded-2xl border border-amber-300 text-left space-y-1"><div class="text-xs font-black text-amber-900">Chave PIX não configurada</div><div class="text-[11px] text-amber-800 leading-snug">O administrador pode colar a chave PIX aleatória na aba <strong>Configurações (Admin & PIX)</strong> do painel PC.</div></div>';
         }
-        return '<div class="bg-white p-4 rounded-2xl border border-blue-200 text-center space-y-2.5"><div class="text-xs font-bold text-slate-800">PIX para Pagamento' + (contextLabel ? ' (' + esc(contextLabel) + ')' : '') + '</div><div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-left space-y-1"><div class="text-[10px] font-bold uppercase text-slate-500">Chave PIX Aleatória da Loja</div><div class="font-mono text-[11px] font-bold text-slate-900 break-all select-all">' + esc(chave) + '</div></div>' + pixQrSvg(chave + '-' + formattedVal) + '<div class="grid grid-cols-2 gap-2"><button type="button" data-action="copy-pix-key" class="py-2 px-2.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl text-[11px] font-extrabold text-[#1B75BC] cursor-pointer">Copiar Chave PIX</button><button type="button" data-action="copy-pix" data-valor="' + formattedVal + '" class="py-2 px-2.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-[11px] font-bold text-slate-800 cursor-pointer">Copiar PIX + Valor</button></div></div>';
+        const copiaCola = buildPixCopiaECola(formattedVal);
+        return '<div class="bg-white p-4 rounded-2xl border border-blue-200 text-center space-y-2.5"><div class="text-xs font-bold text-slate-800">PIX para Pagamento' + (contextLabel ? ' (' + esc(contextLabel) + ')' : '') + '</div><div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-left space-y-1"><div class="text-[10px] font-bold uppercase text-slate-500">Chave PIX Aleatória da Loja</div><div class="font-mono text-[11px] font-bold text-slate-900 break-all select-all">' + esc(chave) + '</div></div>' + pixQrSvg(copiaCola) + '<div class="grid grid-cols-2 gap-2"><button type="button" data-action="copy-pix-key" class="py-2 px-2.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl text-[11px] font-extrabold text-[#1B75BC] cursor-pointer">Copiar Chave PIX</button><button type="button" data-action="copy-pix" data-valor="' + formattedVal + '" class="py-2 px-2.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-[11px] font-bold text-slate-800 cursor-pointer">Copiar PIX + Valor</button></div></div>';
       }
 
       function produtoThumbHtml(imagem, nome, sizeClass) {
@@ -733,7 +747,7 @@
           const descVal = getDescontoNumerico(subtotalCar);
           const totalCar = Math.max(0, subtotalCar - descVal);
           const resumo = state.carrinho.map((i) => '<div class="flex justify-between text-xs font-semibold"><span>' + i.qtd + 'x ' + esc(i.nome) + '</span><span>' + brl(i.precoVenda * i.qtd) + '</span></div>').join('');
-          const metodos = [['pix', 'PIX'], ['debito', 'Débito'], ['credito', 'Crédito'], ['dinheiro', 'Dinheiro']].map(([mId, lbl]) => '<button type="button" data-action="set-metodo-venda" data-metodo="' + mId + '" class="p-3 rounded-xl border text-xs font-extrabold cursor-pointer ' + (state.metodoVenda === mId ? 'bg-blue-50 border-[#1B75BC] text-[#1B75BC]' : 'bg-white border-slate-200 text-slate-700') + '">' + lbl + '</button>').join('');
+          const metodos = [['pix', 'PIX'], ['debito', 'Débito'], ['credito', 'Crédito'], ['dinheiro', 'Dinheiro'], ['boleto', 'Boleto']].map(([mId, lbl]) => '<button type="button" data-action="set-metodo-venda" data-metodo="' + mId + '" class="p-3 rounded-xl border text-xs font-extrabold cursor-pointer ' + (state.metodoVenda === mId ? 'bg-blue-50 border-[#1B75BC] text-[#1B75BC]' : 'bg-white border-slate-200 text-slate-700') + '">' + lbl + '</button>').join('');
           bodyHtml = '<div class="space-y-3"><button type="button" data-action="back-venda-itens" class="text-xs font-bold text-[#1B75BC] cursor-pointer">← Voltar aos produtos</button><div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-1.5">' + resumo + '<div class="pt-1.5 border-t border-slate-100 flex justify-between text-xs text-slate-600"><span>Subtotal:</span><span>' + brl(subtotalCar) + '</span></div>' + (descVal > 0 ? '<div class="flex justify-between text-xs font-bold text-emerald-700"><span>Desconto:</span><span>- ' + brl(descVal) + '</span></div>' : '') + '<div class="pt-1.5 border-t border-slate-100 flex justify-between items-center"><span class="text-xs font-bold text-slate-600">Total a Pagar:</span><span class="text-lg font-black text-[#1B75BC]">' + brl(totalCar) + '</span></div></div><input id="input-cliente-venda" type="text" placeholder="Nome do cliente (opcional)" value="' + esc(state.clienteVenda) + '" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/><input id="input-cliente-doc-venda" type="text" placeholder="CPF ou CNPJ do cliente (opcional)" value="' + esc(state.clienteDocVenda) + '" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white"/><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Desconto (R$)</label><input id="input-desconto-venda" type="number" step="0.01" min="0" placeholder="0,00" value="' + esc(state.descontoVenda) + '" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white"/></div><div class="grid grid-cols-2 gap-2">' + metodos + '</div>' + (state.metodoVenda === 'pix' ? renderPixPaymentBox(totalCar.toFixed(2), 'Balcão') : '') + '<button type="button" data-action="confirm-venda" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black py-3.5 px-4 rounded-2xl text-xs shadow cursor-pointer">Confirmar Pagamento e Gerar Nota</button><button type="button" data-action="cancel-venda" class="w-full bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-extrabold py-2.5 px-4 rounded-2xl text-xs cursor-pointer">Cancelar Compra</button></div>';
         } else if (state.mobileScreen === 'oficina') {
           const abertas = state.db.ordensServico.filter((o) => o.status !== 'entregue').length;
@@ -774,8 +788,8 @@
             const draftRows = state.extItensDraft.length
               ? state.extItensDraft.map((it) => '<div class="flex items-center justify-between gap-2 bg-slate-50 px-2.5 py-2 rounded-xl border border-slate-200 text-xs"><div class="min-w-0"><div class="font-bold text-slate-900 truncate">' + esc(it.nome) + '</div><div class="text-[10px] text-slate-500">' + brl(it.unitario) + ' un.</div></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" data-action="ext-item-dec" data-id="' + it.produtoId + '" class="w-6 h-6 rounded-lg bg-white border border-slate-300 font-black text-[#1B75BC] cursor-pointer">-</button><span class="font-black px-1">' + it.qtd + '</span><button type="button" data-action="ext-item-inc" data-id="' + it.produtoId + '" class="w-6 h-6 rounded-lg bg-white border border-slate-300 font-black text-[#1B75BC] cursor-pointer">+</button><button type="button" data-action="ext-item-rm" data-id="' + it.produtoId + '" class="text-red-600 font-bold px-1.5 cursor-pointer">✕</button></div></div>').join('')
               : '<div class="text-[11px] text-slate-400 py-1">Nenhum refil ou produto adicionado para baixa.</div>';
-            const btns = [['pix', 'Pix'], ['debito', 'Débito'], ['credito', 'Crédito']].map(([mId, lbl]) => '<button type="button" data-action="set-metodo-ext" data-metodo="' + mId + '" class="p-3 rounded-xl border text-xs font-extrabold cursor-pointer ' + (state.metodoExterno === mId ? 'bg-blue-50 border-[#1B75BC] text-[#1B75BC]' : 'bg-white border-slate-200 text-slate-700') + '">' + lbl + '</button>').join('');
-            bodyHtml = '<div class="space-y-3"><button type="button" data-action="close-pgto-ext" class="text-xs font-bold text-[#1B75BC] cursor-pointer">← Voltar aos serviços</button><div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-1"><div class="flex items-center justify-between"><span class="text-[11px] font-black text-white bg-slate-900 px-2 py-0.5 rounded">' + esc(vis.numeroOs || 'OS-EXT') + '</span><span class="text-[11px] font-bold text-slate-500">Serviço: ' + brl(vis.valorServico) + '</span></div><div class="text-xs font-extrabold text-slate-900 pt-1">' + esc(vis.tipoServico) + '</div><div class="text-[11px] text-slate-600">' + esc(vis.clienteNome) + '</div><div class="text-base font-black text-[#1B75BC] pt-1">Total a Receber: ' + brl(totalFinal) + '</div></div><div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2.5"><div class="text-xs font-black text-slate-900">Refis / Produtos Vendidos na Rua (Baixa no Estoque)</div><div class="flex gap-2"><select id="select-ext-prod" class="flex-1 px-2.5 py-2 rounded-xl border border-slate-300 text-xs bg-white">' + prodOpts + '</select><button type="button" data-action="ext-item-add" class="shrink-0 bg-[#1B75BC] hover:bg-[#155d96] text-white font-extrabold text-xs px-3 py-2 rounded-xl cursor-pointer">+ Add</button></div><div class="space-y-1.5">' + draftRows + '</div></div><div class="grid grid-cols-3 gap-2">' + btns + '</div>' + (state.metodoExterno === 'pix' ? renderPixPaymentBox(totalFinal.toFixed(2), vis.numeroOs || 'Serviço Externo') : '') + '<button type="button" data-action="confirm-pgto-ext" data-id="' + vis.id + '" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black py-3.5 px-4 rounded-2xl text-xs shadow cursor-pointer">Confirmar Venda (' + esc(METODO_PAGAMENTO_LABEL[state.metodoExterno]) + ') e Dar Baixa</button></div>';
+            const btns = [['pix', 'Pix'], ['debito', 'Débito'], ['credito', 'Crédito'], ['boleto', 'Boleto']].map(([mId, lbl]) => '<button type="button" data-action="set-metodo-ext" data-metodo="' + mId + '" class="p-3 rounded-xl border text-xs font-extrabold cursor-pointer ' + (state.metodoExterno === mId ? 'bg-blue-50 border-[#1B75BC] text-[#1B75BC]' : 'bg-white border-slate-200 text-slate-700') + '">' + lbl + '</button>').join('');
+            bodyHtml = '<div class="space-y-3"><button type="button" data-action="close-pgto-ext" class="text-xs font-bold text-[#1B75BC] cursor-pointer">← Voltar aos serviços</button><div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-1"><div class="flex items-center justify-between"><span class="text-[11px] font-black text-white bg-slate-900 px-2 py-0.5 rounded">' + esc(vis.numeroOs || 'OS-EXT') + '</span><span class="text-[11px] font-bold text-slate-500">Serviço: ' + brl(vis.valorServico) + '</span></div><div class="text-xs font-extrabold text-slate-900 pt-1">' + esc(vis.tipoServico) + '</div><div class="text-[11px] text-slate-600">' + esc(vis.clienteNome) + '</div><div class="text-base font-black text-[#1B75BC] pt-1">Total a Receber: ' + brl(totalFinal) + '</div></div><div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2.5"><div class="text-xs font-black text-slate-900">Refis / Produtos Vendidos na Rua (Baixa no Estoque)</div><div class="flex gap-2"><select id="select-ext-prod" class="flex-1 px-2.5 py-2 rounded-xl border border-slate-300 text-xs bg-white">' + prodOpts + '</select><button type="button" data-action="ext-item-add" class="shrink-0 bg-[#1B75BC] hover:bg-[#155d96] text-white font-extrabold text-xs px-3 py-2 rounded-xl cursor-pointer">+ Add</button></div><div class="space-y-1.5">' + draftRows + '</div></div><div class="grid grid-cols-2 gap-2">' + btns + '</div>' + (state.metodoExterno === 'pix' ? renderPixPaymentBox(totalFinal.toFixed(2), vis.numeroOs || 'Serviço Externo') : '') + '<button type="button" data-action="confirm-pgto-ext" data-id="' + vis.id + '" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black py-3.5 px-4 rounded-2xl text-xs shadow cursor-pointer">Confirmar Venda (' + esc(METODO_PAGAMENTO_LABEL[state.metodoExterno]) + ') e Dar Baixa</button></div>';
           }
         }
 
@@ -891,7 +905,7 @@
           const pixCfg = state.db.pixConfig || { chaveAleatoria: '', recebedor: '', cidade: '' };
           const admCfg = state.db.adminAuth || { login: 'admin', senha: '1234', nome: 'Administrador' };
           const empCfg = getCompanyInfo();
-          content = '<div class="flex flex-wrap items-center justify-between gap-2"><div><h1 class="text-xl font-black text-slate-900">Configurações da Empresa, Admin & Chave PIX</h1><p class="text-xs text-slate-500">Gerencie os dados da loja na impressão, o login/senha do administrador, a chave PIX aleatória e o caixa</p></div><button type="button" data-action="ask-zerar-caixa" class="inline-flex items-center gap-1.5 bg-red-600 hover:bg-red-700 text-white font-black text-xs px-4 py-2.5 rounded-xl shadow cursor-pointer">' + TRASH_SVG + '<span>Zerar Caixa</span></button></div><form id="form-empresa-config" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-3 items-end"><div><label class="text-xs font-bold text-slate-700 block mb-1">Nome da Empresa *</label><input name="nomeFantasia" type="text" required value="' + esc(empCfg.nomeFantasia) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">CNPJ da Empresa *</label><input name="cnpj" type="text" required value="' + esc(empCfg.cnpj) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Endereço da Loja</label><input name="endereco" type="text" value="' + esc(empCfg.endereco || '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Fone / WhatsApp</label><input name="fone" type="text" value="' + esc(empCfg.fone || '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Site</label><input name="site" type="text" value="' + esc(empCfg.site || '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-black text-xs py-2.5 px-4 rounded-xl cursor-pointer">Salvar Dados da Empresa</button></div></form><div class="grid grid-cols-1 lg:grid-cols-2 gap-5"><form id="form-admin-credentials" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3.5"><div class="flex items-center justify-between"><h2 class="text-sm font-black text-slate-900">Acesso do Administrador</h2><span class="text-[10px] font-black bg-slate-200 text-slate-700 px-2.5 py-0.5 rounded-full">ADMIN</span></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Nome de Exibição *</label><input name="adminNome" type="text" required value="' + esc(admCfg.nome) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Login do Administrador *</label><input name="adminLogin" type="text" required value="' + esc(admCfg.login) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Senha do Administrador *</label><input name="adminSenha" type="text" required minlength="4" value="' + esc(admCfg.senha) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/></div><button type="submit" class="w-full bg-[#1B75BC] hover:bg-[#155d96] text-white font-black text-xs py-3 px-4 rounded-xl cursor-pointer">Salvar Login e Senha do Admin</button></form><form id="form-pix-config" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3.5"><div class="flex items-center justify-between"><h2 class="text-sm font-black text-slate-900">Chave PIX Aleatória para Clientes</h2><span class="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">BALCÃO & RUA</span></div><p class="text-[11px] text-slate-600 leading-snug">Cole aqui a chave PIX aleatória da empresa. Quando um funcionário selecionar PIX no balcão ou no serviço externo, essa chave aparecerá para o cliente pagar.</p><div><label class="text-xs font-bold text-slate-700 block mb-1">Chave PIX Aleatória *</label><input name="chaveAleatoria" type="text" required placeholder="Ex: 123e4567-e89b-12d3-a456-426614174000" value="' + esc(pixCfg.chaveAleatoria) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"><div><label class="text-xs font-bold text-slate-700 block mb-1">Nome do Recebedor</label><input name="recebedor" type="text" value="' + esc(pixCfg.recebedor) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Cidade</label><input name="cidade" type="text" value="' + esc(pixCfg.cidade) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div></div><button type="submit" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black text-xs py-3 px-4 rounded-xl cursor-pointer">Salvar Chave PIX Aleatória</button></form></div>';
+          content = '<div class="flex flex-wrap items-center justify-between gap-2"><div><h1 class="text-xl font-black text-slate-900">Configurações da Empresa, Admin & Chave PIX</h1><p class="text-xs text-slate-500">Gerencie os dados da loja na impressão, o login/senha do administrador, a chave PIX aleatória e o caixa</p></div><button type="button" data-action="ask-zerar-caixa" class="inline-flex items-center gap-1.5 bg-red-600 hover:bg-red-700 text-white font-black text-xs px-4 py-2.5 rounded-xl shadow cursor-pointer">' + TRASH_SVG + '<span>Zerar Caixa</span></button></div><form id="form-empresa-config" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-3 items-end"><div><label class="text-xs font-bold text-slate-700 block mb-1">Nome da Empresa *</label><input name="nomeFantasia" type="text" required value="' + esc(empCfg.nomeFantasia) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">CNPJ da Empresa *</label><input name="cnpj" type="text" required value="' + esc(empCfg.cnpj) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Endereço da Loja</label><input name="endereco" type="text" value="' + esc(empCfg.endereco || '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Fone / WhatsApp</label><input name="fone" type="text" value="' + esc(empCfg.fone || '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Site</label><input name="site" type="text" value="' + esc(empCfg.site || '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-black text-xs py-2.5 px-4 rounded-xl cursor-pointer">Salvar Dados da Empresa</button></div></form><div class="grid grid-cols-1 lg:grid-cols-2 gap-5"><form id="form-admin-credentials" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3.5"><div class="flex items-center justify-between"><h2 class="text-sm font-black text-slate-900">Acesso do Administrador</h2><span class="text-[10px] font-black bg-slate-200 text-slate-700 px-2.5 py-0.5 rounded-full">ADMIN</span></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Nome de Exibição *</label><input name="adminNome" type="text" required value="' + esc(admCfg.nome) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Login do Administrador *</label><input name="adminLogin" type="text" required value="' + esc(admCfg.login) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Senha do Administrador *</label><input name="adminSenha" type="text" required minlength="4" value="' + esc(admCfg.senha) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/></div><button type="submit" class="w-full bg-[#1B75BC] hover:bg-[#155d96] text-white font-black text-xs py-3 px-4 rounded-xl cursor-pointer">Salvar Login e Senha do Admin</button></form><form id="form-pix-config" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3.5"><div class="flex items-center justify-between"><h2 class="text-sm font-black text-slate-900">Chave PIX Aleatória para Clientes</h2><span class="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">BALCÃO & RUA</span></div><p class="text-[11px] text-slate-600 leading-snug">Cole aqui a chave PIX aleatória da empresa. O QR Code e o Copia e Cola serão gerados automaticamente com essa chave e o valor da venda.</p><div><label class="text-xs font-bold text-slate-700 block mb-1">Chave PIX Aleatória *</label><input name="chaveAleatoria" type="text" required placeholder="Ex: 123e4567-e89b-12d3-a456-426614174000" value="' + esc(pixCfg.chaveAleatoria) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"><div><label class="text-xs font-bold text-slate-700 block mb-1">Nome do Recebedor</label><input name="recebedor" type="text" value="' + esc(pixCfg.recebedor) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Cidade</label><input name="cidade" type="text" value="' + esc(pixCfg.cidade) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div></div><button type="submit" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black text-xs py-3 px-4 rounded-xl cursor-pointer">Salvar Chave PIX Aleatória</button></form></div>';
         }
 
         return '<div class="flex-1 max-w-7xl w-full mx-auto bg-white border-x border-slate-200 flex flex-col lg:flex-row"><aside class="w-full lg:w-64 bg-slate-50 border-b lg:border-b-0 lg:border-r border-slate-200 p-4 space-y-4">' + brandLogoHtml(false) + '<div class="flex lg:flex-col gap-1.5 overflow-x-auto pb-1 lg:pb-0">' + tabs + '</div></aside><div class="flex-1 p-4 sm:p-5 lg:p-7 space-y-5 overflow-y-auto">' + content + '</div></div>';
@@ -1323,7 +1337,11 @@
           render();
         } else if (act === 'toggle-func') { state.db.funcionarios = state.db.funcionarios.map((f) => (f.id === id ? { ...f, ativo: f.ativo === false } : f)); saveDb(); render(); }
         else if (act === 'copy-pix-key') { const chave = getPixKey(); if (chave) copyTextSafe(chave, 'Chave PIX aleatória copiada!'); }
-        else if (act === 'copy-pix') copyTextSafe(buildPixCopiaECola(el.getAttribute('data-valor') || '0.00'), 'PIX Copia e Cola copiado!');
+        else if (act === 'copy-pix') {
+          const code = buildPixCopiaECola(el.getAttribute('data-valor') || '0.00');
+          if (!code) { notify('Configure a chave PIX aleatória primeiro.'); return; }
+          copyTextSafe(code, 'PIX Copia e Cola copiado!');
+        }
         else if (act === 'copy-whats') { if (state.whatsModal) copyTextSafe(state.whatsModal.texto, 'Texto copiado!'); }
         else if (act === 'window-print') window.print();
         else if (act === 'close-modals') {
