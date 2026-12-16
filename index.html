@@ -63,7 +63,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.16-v33';
+      const APP_BUILD_ID = '2026.12.16-v34';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -292,20 +292,34 @@
         } else initErrorMsg = 'Biblioteca do Supabase não carregou (verifique a internet).';
       } catch (err) { supabaseClient = null; initErrorMsg = (err && err.message) || 'Erro ao inicializar cliente Supabase.'; }
 
+      function drawBrandLogoOnCtx(ctx, x, y, size) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(size / 64, size / 64);
+        const wrap = document.createElement('div');
+        wrap.innerHTML = '<svg viewBox="0 0 64 64">' + LOGO_PATHS + '</svg>';
+        wrap.querySelectorAll('path,rect').forEach((el) => {
+          ctx.fillStyle = el.getAttribute('fill') || '#000';
+          if (el.tagName.toLowerCase() === 'path') {
+            ctx.fill(new Path2D(el.getAttribute('d') || ''));
+          } else {
+            ctx.fillRect(
+              Number(el.getAttribute('x') || 0),
+              Number(el.getAttribute('y') || 0),
+              Number(el.getAttribute('width') || 0),
+              Number(el.getAttribute('height') || 0)
+            );
+          }
+        });
+        ctx.restore();
+      }
+
       function buildAppIconDataUrl(size) {
         try {
           const canvas = document.createElement('canvas'); canvas.width = size; canvas.height = size;
           const ctx = canvas.getContext('2d'); if (!ctx) return '';
           ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, size, size);
-          ctx.save(); ctx.scale(size / 64, size / 64);
-          const wrap = document.createElement('div');
-          wrap.innerHTML = '<svg viewBox="0 0 64 64">' + LOGO_PATHS + '</svg>';
-          wrap.querySelectorAll('path,rect').forEach((el) => {
-            ctx.fillStyle = el.getAttribute('fill') || '#000';
-            if (el.tagName.toLowerCase() === 'path') ctx.fill(new Path2D(el.getAttribute('d') || ''));
-            else ctx.fillRect(Number(el.getAttribute('x') || 0), Number(el.getAttribute('y') || 0), Number(el.getAttribute('width') || 0), Number(el.getAttribute('height') || 0));
-          });
-          ctx.restore();
+          drawBrandLogoOnCtx(ctx, 0, 0, size);
           return canvas.toDataURL('image/png');
         } catch (err) { return ''; }
       }
@@ -405,7 +419,7 @@
         pcTab: 'dashboard', calMonthYm: getCurrentYmStr(), calSelectedDate: getTodayDateStr(),
         filtroCatPc: 'todos', buscaProdPc: '', buscaOsPc: '', buscaHistServPc: '', filtroTipoServPc: 'todos', filtroAuditPc: 'todos',
         editProdutoId: null, confirmDeleteProdId: null, orcOsId: null, reciboOsId: null,
-        reciboVendaId: null, reciboVisitaId: null, whatsModal: null, toast: ''
+        reciboVendaId: null, reciboVisitaId: null, imagePreviewModal: null, whatsModal: null, toast: ''
       };
 
       let saveQueue = Promise.resolve();
@@ -519,28 +533,48 @@
 
       function renderDocImageCanvas(docModel) {
         const scale = 2;
-        const w = 560;
-        const pad = 24;
+        const w = 595; // Largura proporcional meia folha A4 (A5: 148mm)
+        const pad = 22;
         const innerW = w - pad * 2;
         const emp = getCompanyInfo();
         const chave = getPixKey();
 
-        const tmpCanvas = document.createElement('canvas');
-        tmpCanvas.width = 10; tmpCanvas.height = 10;
-        const tctx = tmpCanvas.getContext('2d');
-        tctx.font = '600 14px Inter, sans-serif';
+        const tmp = document.createElement('canvas');
+        tmp.width = 10; tmp.height = 10;
+        const tctx = tmp.getContext('2d');
+        tctx.font = '500 12px Inter, sans-serif';
 
-        const wrappedSections = (docModel.sections || []).map((sec) => {
+        const prepared = (docModel.sections || []).map((sec) => {
+          if (sec.type === 'table') {
+            const rows = sec.rows || [];
+            return { type: 'table', headers: sec.headers || [], widths: sec.widths || [], rows, height: 24 + Math.max(1, rows.length) * 22 };
+          }
+          if (sec.type === 'grid2') {
+            const items = sec.items || [];
+            const pairRows = [];
+            for (let i = 0; i < items.length; i += 2) {
+              const left = items[i];
+              const right = items[i + 1] || null;
+              const colW = (innerW - 24) / 2;
+              const lLines = wrapCanvasText(tctx, left.label + ': ' + (left.value || '-'), colW);
+              const rLines = right ? wrapCanvasText(tctx, right.label + ': ' + (right.value || '-'), colW) : [];
+              pairRows.push({ left, right, lLines, rLines, linesCount: Math.max(lLines.length, rLines.length, 1) });
+            }
+            const h = (sec.title ? 20 : 0) + pairRows.reduce((a, r) => a + r.linesCount * 17 + 4, 12);
+            return { type: 'grid2', title: sec.title || '', pairRows, height: h };
+          }
           const lines = [];
           (sec.rows || []).forEach((r) => {
             const prefix = r.label ? r.label + ': ' : '';
-            const wrapped = wrapCanvasText(tctx, prefix + (r.value || '-'), innerW - 20);
-            wrapped.forEach((wl, idx) => lines.push({ text: wl, bold: idx === 0 && Boolean(r.label) }));
+            const wrapped = wrapCanvasText(tctx, prefix + (r.value || '-'), innerW - 18);
+            wrapped.forEach((wl, idx) => lines.push({ text: wl, boldLabel: idx === 0 ? (r.label ? r.label + ':' : '') : '', rest: idx === 0 && r.label ? wl.slice(r.label.length + 1) : wl, rightVal: idx === 0 ? (r.rightVal || '') : '', big: Boolean(r.big) }));
           });
-          return { title: sec.title || '', lines, height: 18 + lines.length * 19 + 12 };
+          const h = (sec.title ? 20 : 0) + lines.reduce((a, l) => a + (l.big ? 22 : 17), 12);
+          return { type: 'box', title: sec.title || '', lines, height: h };
         });
 
-        const totalH = 126 + wrappedSections.reduce((acc, s) => acc + s.height + 10, 0) + 64;
+        const footerNoteH = docModel.footerNote ? 18 : 0;
+        const totalH = Math.max(430, 114 + prepared.reduce((acc, s) => acc + s.height + 8, 0) + footerNoteH + 62);
         const canvas = document.createElement('canvas');
         canvas.width = w * scale;
         canvas.height = totalH * scale;
@@ -553,59 +587,166 @@
         ctx.lineWidth = 2;
         ctx.strokeRect(8, 8, w - 16, totalH - 16);
 
-        ctx.save();
-        ctx.translate(pad, 20);
-        ctx.scale(0.85, 0.85);
-        ctx.fillStyle = '#84BD41';
-        ctx.beginPath(); ctx.arc(27, 32, 22, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#1B75BC';
-        ctx.beginPath(); ctx.moveTo(34, 14); ctx.lineTo(15, 29); ctx.lineTo(21, 29); ctx.lineTo(21, 45); ctx.lineTo(47, 45); ctx.lineTo(47, 29); ctx.lineTo(53, 29); ctx.closePath(); ctx.fill();
-        ctx.restore();
+        // Logotipo real da Casa dos Purificadores
+        drawBrandLogoOnCtx(ctx, pad, 18, 48);
 
         ctx.fillStyle = '#1B75BC';
-        ctx.font = '900 16px Inter, sans-serif';
-        ctx.fillText(emp.nomeFantasia || 'CASA DOS PURIFICADORES', pad + 64, 36);
+        ctx.font = '900 15px Inter, sans-serif';
+        ctx.fillText((emp.nomeFantasia || 'CASA DOS PURIFICADORES') + '®', pad + 56, 33);
 
         ctx.fillStyle = '#334155';
-        ctx.font = '600 11.5px Inter, sans-serif';
-        ctx.fillText((emp.endereco || '') + ' • ' + (emp.fone || ''), pad + 64, 53);
-        ctx.fillText('CNPJ: ' + (emp.cnpj || DEFAULT_CNPJ) + (chave ? ' • PIX: ' + chave : ''), pad + 64, 69);
+        ctx.font = '500 10.5px Inter, sans-serif';
+        ctx.fillText(emp.endereco || '', pad + 56, 48);
+        ctx.fillText('Fone/Whats: ' + (emp.fone || '') + ' • ' + (emp.site || ''), pad + 56, 62);
 
         ctx.fillStyle = '#0f172a';
-        ctx.font = '900 13px Inter, sans-serif';
+        ctx.font = '700 10.5px Inter, sans-serif';
+        ctx.fillText('CNPJ: ' + (emp.cnpj || DEFAULT_CNPJ) + (chave ? ' • PIX: ' + chave : ''), pad + 56, 76);
+
+        // Badge do documento à direita
+        const badgeText = String(docModel.badge || 'DOCUMENTO');
+        ctx.font = '900 10px Inter, sans-serif';
+        const badgeW = Math.max(118, ctx.measureText(badgeText).width + 16);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(w - pad - badgeW, 19, badgeW, 19);
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.fillText(badgeText, w - pad - badgeW / 2, 32);
+
         ctx.textAlign = 'right';
-        ctx.fillText(docModel.badge || 'DOCUMENTO', w - pad, 36);
         ctx.fillStyle = '#1B75BC';
+        ctx.font = '900 14px Inter, sans-serif';
         ctx.fillText(docModel.code || '', w - pad, 54);
         ctx.fillStyle = '#475569';
-        ctx.font = '600 11px Inter, sans-serif';
-        ctx.fillText(docModel.dateText || '', w - pad, 70);
+        ctx.font = '600 10px Inter, sans-serif';
+        ctx.fillText(docModel.dateText || '', w - pad, 69);
         ctx.textAlign = 'left';
 
         ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(pad, 88); ctx.lineTo(w - pad, 88); ctx.stroke();
 
-        let y = 100;
-        wrappedSections.forEach((sec) => {
-          ctx.strokeStyle = '#475569';
-          ctx.lineWidth = 1;
+        let y = 98;
+        prepared.forEach((sec) => {
+          if (sec.type === 'table') {
+            const colWidths = sec.widths.length === sec.headers.length
+              ? sec.widths
+              : sec.headers.map(() => innerW / Math.max(1, sec.headers.length));
+            ctx.fillStyle = '#f1f5f9';
+            ctx.fillRect(pad, y, innerW, 22);
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(pad, y, innerW, 22);
+            let cx = pad;
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '800 10px Inter, sans-serif';
+            sec.headers.forEach((h, idx) => {
+              ctx.fillText(String(h || ''), cx + 6, y + 15);
+              if (idx > 0) {
+                ctx.beginPath(); ctx.moveTo(cx, y); ctx.lineTo(cx, y + 22); ctx.stroke();
+              }
+              cx += colWidths[idx];
+            });
+            y += 22;
+
+            sec.rows.forEach((rowCells) => {
+              ctx.strokeStyle = '#cbd5e1';
+              ctx.strokeRect(pad, y, innerW, 22);
+              let rx = pad;
+              ctx.fillStyle = '#0f172a';
+              ctx.font = '500 11px Inter, sans-serif';
+              rowCells.forEach((cell, idx) => {
+                ctx.fillText(String(cell == null ? '' : cell).slice(0, 48), rx + 6, y + 15);
+                if (idx > 0) {
+                  ctx.beginPath(); ctx.moveTo(rx, y); ctx.lineTo(rx, y + 22); ctx.stroke();
+                }
+                rx += colWidths[idx];
+              });
+              y += 22;
+            });
+            y += 8;
+            return;
+          }
+
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 1.2;
           ctx.strokeRect(pad, y, innerW, sec.height);
-          let ry = y + 18;
+          let ry = y + 16;
           if (sec.title) {
             ctx.fillStyle = '#0f172a';
-            ctx.font = '900 11.5px Inter, sans-serif';
-            ctx.fillText(sec.title, pad + 10, ry);
+            ctx.font = '900 10.5px Inter, sans-serif';
+            ctx.fillText(sec.title, pad + 9, ry);
             ry += 18;
           }
-          sec.lines.forEach((ln) => {
-            ctx.fillStyle = '#0f172a';
-            ctx.font = ln.bold ? '800 12.5px Inter, sans-serif' : '500 12.5px Inter, sans-serif';
-            ctx.fillText(ln.text, pad + 10, ry);
-            ry += 19;
-          });
-          y += sec.height + 10;
+
+          if (sec.type === 'grid2') {
+            const halfW = (innerW - 18) / 2;
+            sec.pairRows.forEach((pr) => {
+              pr.lLines.forEach((txt, idx) => {
+                if (idx === 0) {
+                  const lbl = pr.left.label + ':';
+                  ctx.fillStyle = '#0f172a';
+                  ctx.font = '800 11.5px Inter, sans-serif';
+                  ctx.fillText(lbl, pad + 9, ry + idx * 17);
+                  const lw = ctx.measureText(lbl + ' ').width;
+                  ctx.font = '500 11.5px Inter, sans-serif';
+                  ctx.fillText(txt.slice(lbl.length).trim(), pad + 9 + lw, ry + idx * 17);
+                } else {
+                  ctx.font = '500 11.5px Inter, sans-serif';
+                  ctx.fillText(txt, pad + 9, ry + idx * 17);
+                }
+              });
+              if (pr.right) {
+                pr.rLines.forEach((txt, idx) => {
+                  const rxStart = pad + 9 + halfW + 8;
+                  if (idx === 0) {
+                    const lbl = pr.right.label + ':';
+                    ctx.fillStyle = '#0f172a';
+                    ctx.font = '800 11.5px Inter, sans-serif';
+                    ctx.fillText(lbl, rxStart, ry + idx * 17);
+                    const lw = ctx.measureText(lbl + ' ').width;
+                    ctx.font = '500 11.5px Inter, sans-serif';
+                    ctx.fillText(txt.slice(lbl.length).trim(), rxStart + lw, ry + idx * 17);
+                  } else {
+                    ctx.font = '500 11.5px Inter, sans-serif';
+                    ctx.fillText(txt, rxStart, ry + idx * 17);
+                  }
+                });
+              }
+              ry += pr.linesCount * 17 + 4;
+            });
+          } else {
+            sec.lines.forEach((ln) => {
+              const fSize = ln.big ? '13px' : '11.5px';
+              ctx.fillStyle = '#0f172a';
+              if (ln.boldLabel) {
+                ctx.font = '900 ' + fSize + ' Inter, sans-serif';
+                ctx.fillText(ln.boldLabel, pad + 9, ry);
+                const lw = ctx.measureText(ln.boldLabel + ' ').width;
+                ctx.font = (ln.big ? '900 ' : '500 ') + fSize + ' Inter, sans-serif';
+                ctx.fillText(ln.rest.trim(), pad + 9 + lw, ry);
+              } else {
+                ctx.font = (ln.big ? '900 ' : '500 ') + fSize + ' Inter, sans-serif';
+                ctx.fillText(ln.text, pad + 9, ry);
+              }
+              if (ln.rightVal) {
+                ctx.font = (ln.big ? '900 ' : '700 ') + fSize + ' Inter, sans-serif';
+                ctx.textAlign = 'right';
+                ctx.fillText(ln.rightVal, w - pad - 9, ry);
+                ctx.textAlign = 'left';
+              }
+              ry += ln.big ? 22 : 17;
+            });
+          }
+          y += sec.height + 8;
         });
+
+        if (docModel.footerNote) {
+          ctx.fillStyle = '#64748b';
+          ctx.font = '500 9.5px Inter, sans-serif';
+          ctx.fillText(docModel.footerNote, pad, y + 10);
+          y += 18;
+        }
 
         ctx.strokeStyle = '#64748b';
         ctx.setLineDash([4, 3]);
@@ -613,63 +754,23 @@
         ctx.setLineDash([]);
 
         ctx.strokeStyle = '#0f172a';
-        ctx.beginPath(); ctx.moveTo(pad, y + 32); ctx.lineTo(pad + 230, y + 32); ctx.stroke();
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(pad, y + 32); ctx.lineTo(pad + 240, y + 32); ctx.stroke();
         ctx.fillStyle = '#334155';
-        ctx.font = '600 11px Inter, sans-serif';
+        ctx.font = '600 10.5px Inter, sans-serif';
         ctx.fillText('Assinatura do Cliente', pad, y + 46);
         ctx.textAlign = 'right';
-        ctx.fillText('Resp.: ' + (docModel.resp || '-'), w - pad, y + 46);
+        ctx.fillText('Resp.: ' + (docModel.resp || '-') + ' • ' + getCompanyName(), w - pad, y + 46);
         ctx.textAlign = 'left';
 
         return canvas;
       }
 
-      function capturePrintAreaAsCanvas(docModel) {
-        const areaEl = document.getElementById('area-impressao-recibo');
-        if (!areaEl) return renderDocImageCanvas(docModel);
-        try {
-          const rect = areaEl.getBoundingClientRect();
-          const scale = 2;
-          const w = Math.max(460, Math.round(rect.width || 560));
-          const h = Math.max(320, Math.round(rect.height || 440));
-          const svgMarkup =
-            '<svg xmlns="http://www.w3.org/2000/svg" width="' + (w * scale) + '" height="' + (h * scale) + '">' +
-            '<foreignObject width="100%" height="100%">' +
-            '<div xmlns="http://www.w3.org/1999/xhtml" style="width:' + w + 'px;transform:scale(' + scale + ');transform-origin:top left;background:#ffffff;color:#0f172a;font-family:Inter,system-ui,sans-serif;">' +
-            areaEl.outerHTML +
-            '</div></foreignObject></svg>';
-          const img = new Image();
-          const svgBlob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
-          const url = URL.createObjectURL(svgBlob);
-          return new Promise((resolve) => {
-            img.onload = () => {
-              const c = document.createElement('canvas');
-              c.width = w * scale;
-              c.height = h * scale;
-              const ctx = c.getContext('2d');
-              if (ctx) {
-                ctx.fillStyle = '#ffffff';
-                ctx.fillRect(0, 0, c.width, c.height);
-                ctx.drawImage(img, 0, 0);
-              }
-              URL.revokeObjectURL(url);
-              resolve(c);
-            };
-            img.onerror = () => {
-              URL.revokeObjectURL(url);
-              resolve(renderDocImageCanvas(docModel));
-            };
-            img.src = url;
-          });
-        } catch (err) {
-          return renderDocImageCanvas(docModel);
-        }
-      }
-
       async function sendDocImageToClienteWhatsApp(docModel, phoneRaw) {
-        const canvas = await capturePrintAreaAsCanvas(docModel);
+        const canvas = renderDocImageCanvas(docModel);
         const fileName = (docModel.fileBase || 'comprovante') + '.png';
         const dataUrl = canvas.toDataURL('image/png');
+        const whatsUrl = buildWhatsUrl(phoneRaw, '');
 
         const triggerDownload = () => {
           const a = document.createElement('a');
@@ -688,29 +789,38 @@
               title: (docModel.badge || 'OS') + ' ' + (docModel.code || ''),
               files: [file]
             });
-            notify('Imagem pronta para envio no WhatsApp!');
+            notify('Imagem compartilhada!');
             return;
           }
         } catch (err) {}
 
         triggerDownload();
-        try {
-          window.open(buildWhatsUrl(phoneRaw, ''), '_blank', 'noopener,noreferrer');
-        } catch (err) {}
-        notify('Imagem baixada! Anexe no WhatsApp do cliente.');
+        state.reciboOsId = null;
+        state.reciboVisitaId = null;
+        state.reciboVendaId = null;
+        state.imagePreviewModal = {
+          titulo: (docModel.badge || 'Documento') + ' — ' + (docModel.code || ''),
+          dataUrl,
+          fileName,
+          phoneRaw: phoneRaw || '',
+          whatsUrl
+        };
+        render();
+        notify('Imagem gerada e baixada! Clique em Abrir WhatsApp do Cliente para anexar.');
       }
 
       function getOsOficinaDocModel(os) {
         const stLabel = (STATUS_OS[os.status] && STATUS_OS[os.status].label) || os.status;
         return {
           fileBase: 'OS-Oficina-' + (os.numero || 'OS'),
-          badge: 'OS OFICINA',
+          badge: 'OS OFICINA (MEIA A4)',
           code: os.numero || '',
           dateText: 'Entrada: ' + fmtDate(os.dataEntrada),
           resp: os.entreguePor || os.recebidoPor,
           sections: [
             {
-              rows: [
+              type: 'grid2',
+              items: [
                 { label: 'CLIENTE', value: os.clienteNome },
                 { label: 'FONE/WHATS', value: os.clienteWhatsapp || '-' },
                 { label: 'APARELHO', value: os.modelo },
@@ -721,9 +831,9 @@
             },
             {
               rows: [
-                { label: 'DEFEITO', value: os.defeito },
+                { label: 'DEFEITO RELATADO', value: os.defeito },
                 ...(os.laudoTecnico ? [{ label: 'LAUDO', value: os.laudoTecnico }] : []),
-                { label: 'PRAZO', value: os.prazoOrcamentoTexto }
+                { label: 'PRAZO ORÇAMENTO', value: os.prazoOrcamentoTexto }
               ]
             }
           ]
@@ -737,29 +847,40 @@
           : (vis.formaPagamentoPrevista ? (METODO_PAGAMENTO_LABEL[vis.formaPagamentoPrevista] || vis.formaPagamentoPrevista) + ' (Previsto)' : 'A cobrar');
         return {
           fileBase: 'OS-Externa-' + (vis.numeroOs || 'OS-EXT'),
-          badge: 'OS EXTERNA',
+          badge: 'OS EXTERNA (MEIA A4)',
           code: vis.numeroOs || 'OS-EXT',
           dateText: fmtAgendaDate(vis.data, vis.horario),
           resp: vis.concluidoPor || vis.tecnicoResponsavel,
           sections: [
             {
-              rows: [
+              type: 'grid2',
+              items: [
                 { label: 'CLIENTE', value: vis.clienteNome },
                 { label: 'FONE/WHATS', value: vis.clienteWhatsapp || '-' },
                 ...(vis.empresaNome ? [{ label: 'EMPRESA', value: vis.empresaNome }] : []),
                 ...(vis.clienteDoc ? [{ label: 'CPF/CNPJ', value: vis.clienteDoc }] : []),
                 { label: 'TÉCNICO', value: vis.tecnicoResponsavel || '-' },
                 { label: 'PAGAMENTO', value: pgtoPrint + (vis.pagamentoVencimento ? ' (Venc: ' + fmtDateOnly(vis.pagamentoVencimento) + ')' : '') },
-                { label: 'ENDEREÇO', value: vis.endereco }
+                { label: 'CONCLUSÃO', value: vis.pagoEm ? fmtDate(vis.pagoEm) : (vis.pago ? 'Concluído' : 'Em aberto') }
               ]
             },
             {
               rows: [
+                { label: 'ENDEREÇO', value: vis.endereco },
                 { label: 'SERVIÇO', value: vis.tipoServico },
-                ...(itensVis.length ? [{ label: 'PRODUTOS', value: itensVis.map((it) => it.qtd + 'x ' + it.nome).join(', ') }] : []),
                 ...(vis.motivoNaoExecucao ? [{ label: 'NÃO EXECUTADO', value: vis.motivoNaoExecucao }] : []),
-                ...(vis.observacoes ? [{ label: 'OBS.', value: vis.observacoes }] : []),
-                { label: 'VALOR TOTAL', value: brl(calcVisitaTotal(vis)) }
+                ...(vis.observacoes ? [{ label: 'OBS.', value: vis.observacoes }] : [])
+              ]
+            },
+            ...(itensVis.length ? [{
+              type: 'table',
+              headers: ['PRODUTO / ITEM NA OS', 'QTD'],
+              widths: [470, 81],
+              rows: itensVis.map((it) => [it.nome, String(it.qtd)])
+            }] : []),
+            {
+              rows: [
+                { label: 'VALOR TOTAL', value: '', rightVal: brl(calcVisitaTotal(vis)), big: true }
               ]
             }
           ]
@@ -770,15 +891,18 @@
         const subVal = Number(vnd.subtotal || vnd.valorTotal || 0) || 0;
         const descVal = Number(vnd.desconto || 0) || 0;
         const isBoleto = vnd.formaPagamento === 'boleto';
+        const tipoPessoaLabel = vnd.tipoPessoa === 'pj' ? 'Empresa (CNPJ)' : 'Pessoa Física (CPF)';
         return {
           fileBase: 'Venda-' + (vnd.codigo || 'VND'),
-          badge: isBoleto ? 'BOLETO / VENDA' : 'NOTA DE VENDA',
+          badge: isBoleto ? 'BOLETO / VENDA (MEIA A4)' : 'NOTA DE VENDA (MEIA A4)',
           code: vnd.codigo || '',
           dateText: fmtDate(vnd.data),
           resp: vnd.vendedor,
+          footerNote: 'Comprovante de venda emitido pelo sistema da loja (não substitui documento fiscal oficial SEFAZ/Prefeitura).',
           sections: [
             {
-              rows: [
+              type: 'grid2',
+              items: [
                 { label: 'CLIENTE', value: vnd.clienteNome || 'Consumidor Balcão' },
                 ...(vnd.clienteDoc ? [{ label: 'CPF/CNPJ', value: vnd.clienteDoc }] : []),
                 { label: 'VENDEDOR', value: vnd.vendedor },
@@ -786,21 +910,29 @@
               ]
             },
             ...(isBoleto ? [{
+              type: 'grid2',
               title: 'DADOS DO BOLETO',
-              rows: [
-                { label: 'TIPO', value: vnd.tipoPessoa === 'pj' ? 'Empresa (CNPJ)' : 'Pessoa Física (CPF)' },
+              items: [
+                { label: 'TIPO', value: tipoPessoaLabel },
                 { label: 'VENCIMENTO', value: fmtDateOnly(vnd.boletoVencimento) },
-                ...(vnd.boletoFone ? [{ label: 'FONE/WHATS', value: vnd.boletoFone }] : []),
+                { label: 'SACADO', value: vnd.clienteNome || 'Consumidor Balcão' },
+                { label: 'DOC.', value: vnd.clienteDoc || '-' },
+                { label: 'FONE/WHATS', value: vnd.boletoFone || '-' },
+                { label: 'VALOR', value: brl(vnd.valorTotal) },
                 ...(vnd.boletoEndereco ? [{ label: 'ENDEREÇO', value: vnd.boletoEndereco }] : [])
               ]
             }] : []),
             {
-              title: 'ITENS',
+              type: 'table',
+              headers: ['DESCRIÇÃO', 'QTD', 'V.UNIT', 'TOTAL'],
+              widths: [315, 56, 90, 90],
+              rows: (vnd.itens || []).map((i) => [i.nome, String(i.qtd), brlPlain(i.unitario), brlPlain(i.unitario * i.qtd)])
+            },
+            {
               rows: [
-                ...(vnd.itens || []).map((i) => ({ label: i.qtd + 'x ' + i.nome, value: brl(i.unitario * i.qtd) })),
-                { label: 'SUBTOTAL', value: brl(subVal) },
-                ...(descVal > 0 ? [{ label: 'DESCONTO', value: '- ' + brl(descVal) }] : []),
-                { label: 'TOTAL LÍQUIDO', value: brl(vnd.valorTotal) }
+                { label: 'Subtotal', value: '', rightVal: brl(subVal) },
+                ...(descVal > 0 ? [{ label: 'Desconto', value: '', rightVal: '- ' + brl(descVal) }] : []),
+                { label: 'TOTAL LÍQUIDO', value: '', rightVal: brl(vnd.valorTotal), big: true }
               ]
             }
           ]
@@ -1343,7 +1475,7 @@
             '<div><h1 class="text-xl font-black text-slate-900">Calendário de Serviços Executados na Rua</h1><p class="text-xs text-slate-500">Clique em uma data no calendário para ver apenas as ordens de serviço externas executadas naquele dia</p></div>' +
             '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
             '<div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 space-y-3">' +
-            '<div class="flex items-center justify-between gap-2"><button type="button" data-action="cal-prev-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">‹</button><div class="text-xs font-black text-slate-900">' + esc(fmtMonthTitle(ym)) + '</div><div class="flex gap-1"><button type="button" data-action="cal-today" class="px-2 py-1.5 rounded-xl bg-blue-50 text-[#1B75BC] text-[10px] font-black cursor-pointer">Hoje</button><button type="button" data-action="cal-next-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">›</button></div></div>' +
+            '<div class="flex items-center justify-between gap-2"><button type="button" data-action="cal-prev-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">‹</button><div class="text-xs font-black text-slate-900">' + esc(fmtMonthTitle(ym)) + '</div><div class="flex gap-1"><button type="button" data-action="cal-today" class="px-2.5 py-1.5 rounded-xl bg-blue-50 text-[#1B75BC] text-[10px] font-black cursor-pointer">Hoje</button><button type="button" data-action="cal-next-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">›</button></div></div>' +
             '<div class="grid grid-cols-7 gap-1">' + weekHeaders + '</div>' +
             '<div class="grid grid-cols-7 gap-1">' + dayCells + '</div>' +
             '</div>' +
@@ -1452,6 +1584,15 @@
 
       function renderModals() {
         let html = '';
+
+        if (state.imagePreviewModal) {
+          const im = state.imagePreviewModal;
+          html += modalShell(
+            im.titulo,
+            '<div class="space-y-3"><div class="border border-slate-300 rounded-xl overflow-hidden bg-slate-50 p-2 flex justify-center"><img src="' + esc(im.dataUrl) + '" alt="Documento" class="max-h-[55vh] w-auto object-contain shadow-sm"/></div><div class="text-[11px] text-slate-600 text-center">Imagem salva como <strong>' + esc(im.fileName) + '</strong>. Se o WhatsApp não anexar automaticamente, anexe a imagem baixada na conversa.</div><div class="grid grid-cols-2 gap-2"><a href="' + esc(im.dataUrl) + '" download="' + esc(im.fileName) + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-center">Baixar Novamente</a><a href="' + esc(im.whatsUrl) + '" target="_blank" rel="noopener noreferrer" data-action="close-modals" class="bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2.5 rounded-xl text-center">Abrir WhatsApp</a></div></div>',
+            { maxW: 'max-w-lg', headerCls: 'bg-emerald-600 text-white', closeCls: 'text-white', bodyCls: 'p-4 space-y-3 text-xs', noPrint: true }
+          );
+        }
 
         if (state.naoExecutadoVisitaId) {
           const vis = state.db.visitas.find((v) => v.id === state.naoExecutadoVisitaId);
@@ -2047,6 +2188,7 @@
         else if (act === 'copy-whats') { if (state.whatsModal) copyTextSafe(state.whatsModal.texto, 'Texto copiado!'); }
         else if (act === 'window-print') window.print();
         else if (act === 'close-modals') {
+          state.imagePreviewModal = null;
           state.confirmAction = null; state.naoExecutadoVisitaId = null; state.reagendarVisitaId = null;
           state.editFuncId = null; state.confirmDeleteFuncId = null;
           state.showInstallHelpModal = false; state.inviteModal = null; state.showPassModal = false;
