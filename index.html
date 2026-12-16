@@ -55,7 +55,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.16-v19';
+      const APP_BUILD_ID = '2026.12.16-v20';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -296,7 +296,7 @@
           produtos: Array.isArray(p.produtos) ? p.produtos : cloneData(INITIAL_DB.produtos),
           ordensServico: Array.isArray(p.ordensServico) ? p.ordensServico : [],
           visitas: Array.isArray(p.visitas) ? p.visitas.map((v) => ({ ...v, itensVenda: Array.isArray(v.itensVenda) ? v.itensVenda : [] })) : [],
-          vendas: Array.isArray(p.vendas) ? p.vendas : [],
+          vendas: Array.isArray(p.vendas) ? p.vendas.map((v) => ({ ...v, clienteDoc: v.clienteDoc ? String(v.clienteDoc) : '' })) : [],
           alertasAoVivo: Array.isArray(p.alertasAoVivo) ? p.alertasAoVivo : [],
           auditoria: Array.isArray(p.auditoria) ? p.auditoria : []
         };
@@ -326,7 +326,7 @@
         deferredInstallPrompt: null, isAppInstalled: detectStandalone(), dismissInstallBanner: false,
         showInstallHelpModal: false, showPassModal: false, inviteModal: null, editFuncId: null,
         confirmDeleteFuncId: null, confirmAction: null, mobileScreen: 'home', categoriaVenda: 'refis',
-        carrinho: [], clienteVenda: '', checkout: false, metodoVenda: 'pix', categoriaOs: 'eletronico',
+        carrinho: [], clienteVenda: '', clienteDocVenda: '', checkout: false, metodoVenda: 'pix', categoriaOs: 'eletronico',
         fotosOs: [], novoProdutoImagem: '', editProdutoImagem: '', visitaPagamentoId: null,
         extItensDraft: [], extAddProdId: '', metodoExterno: 'pix', navMenuVisitaId: null, ultimoNav: null,
         pcTab: 'dashboard', filtroCatPc: 'todos', buscaProdPc: '', buscaOsPc: '', filtroAuditPc: 'todos',
@@ -601,7 +601,7 @@
           const totalCar = state.carrinho.reduce((a, b) => a + b.precoVenda * b.qtd, 0);
           const resumo = state.carrinho.map((i) => '<div class="flex justify-between text-xs font-semibold"><span>' + i.qtd + 'x ' + esc(i.nome) + '</span><span>' + brl(i.precoVenda * i.qtd) + '</span></div>').join('');
           const metodos = [['pix', 'PIX'], ['debito', 'Débito'], ['credito', 'Crédito'], ['dinheiro', 'Dinheiro']].map(([mId, lbl]) => '<button type="button" data-action="set-metodo-venda" data-metodo="' + mId + '" class="p-3 rounded-xl border text-xs font-extrabold cursor-pointer ' + (state.metodoVenda === mId ? 'bg-blue-50 border-[#1B75BC] text-[#1B75BC]' : 'bg-white border-slate-200 text-slate-700') + '">' + lbl + '</button>').join('');
-          bodyHtml = '<div class="space-y-3"><button type="button" data-action="back-venda-itens" class="text-xs font-bold text-[#1B75BC] cursor-pointer">← Voltar aos produtos</button><div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-1.5">' + resumo + '<div class="pt-2 border-t border-slate-100 flex justify-between items-center"><span class="text-xs font-bold text-slate-600">Total:</span><span class="text-lg font-black text-[#1B75BC]">' + brl(totalCar) + '</span></div></div><input id="input-cliente-venda" type="text" placeholder="Nome do cliente (opcional)" value="' + esc(state.clienteVenda) + '" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/><div class="grid grid-cols-2 gap-2">' + metodos + '</div>' + (state.metodoVenda === 'pix' ? renderPixPaymentBox(totalCar.toFixed(2), 'Balcão') : '') + '<button type="button" data-action="confirm-venda" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black py-3.5 px-4 rounded-2xl text-xs shadow cursor-pointer">Confirmar Pagamento e Dar Baixa</button></div>';
+          bodyHtml = '<div class="space-y-3"><button type="button" data-action="back-venda-itens" class="text-xs font-bold text-[#1B75BC] cursor-pointer">← Voltar aos produtos</button><div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-1.5">' + resumo + '<div class="pt-2 border-t border-slate-100 flex justify-between items-center"><span class="text-xs font-bold text-slate-600">Total:</span><span class="text-lg font-black text-[#1B75BC]">' + brl(totalCar) + '</span></div></div><input id="input-cliente-venda" type="text" placeholder="Nome do cliente (opcional)" value="' + esc(state.clienteVenda) + '" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/><input id="input-cliente-doc-venda" type="text" placeholder="CPF ou CNPJ do cliente (opcional)" value="' + esc(state.clienteDocVenda) + '" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white"/><div class="grid grid-cols-2 gap-2">' + metodos + '</div>' + (state.metodoVenda === 'pix' ? renderPixPaymentBox(totalCar.toFixed(2), 'Balcão') : '') + '<button type="button" data-action="confirm-venda" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black py-3.5 px-4 rounded-2xl text-xs shadow cursor-pointer">Confirmar Pagamento e Gerar Nota</button></div>';
         } else if (state.mobileScreen === 'oficina') {
           const abertas = state.db.ordensServico.filter((o) => o.status !== 'entregue').length;
           const cardsOs = state.db.ordensServico.length
@@ -797,7 +797,8 @@
           const vnd = state.db.vendas.find((v) => v.id === state.reciboVendaId);
           if (vnd) {
             const itens = vnd.itens.map((i) => '<div class="flex justify-between"><span>' + i.qtd + 'x ' + esc(i.nome) + '</span><span>' + brl(i.unitario * i.qtd) + '</span></div>').join('');
-            html += modalShell('Comprovante de Venda — ' + vnd.codigo, '<div id="area-impressao-recibo" class="p-5 space-y-3 text-slate-900 bg-white"><div class="flex justify-center border-b border-dashed border-slate-300 pb-3">' + brandLogoHtml(false) + '</div><div class="text-center font-black text-sm text-[#1B75BC]">' + esc(vnd.codigo) + ' • ' + fmtDate(vnd.data) + '</div><div><strong>Empresa / CNPJ:</strong> ' + esc(getCompanyName()) + ' — ' + esc(cnpj) + '</div><div><strong>Vendedor:</strong> ' + esc(vnd.vendedor) + '</div><div><strong>Cliente:</strong> ' + esc(vnd.clienteNome || 'Consumidor Balcão') + '</div><div class="border-t border-b border-dashed border-slate-300 py-2 space-y-1">' + itens + '</div><div class="flex justify-between font-black text-sm"><span>Total (' + esc(METODO_PAGAMENTO_LABEL[vnd.formaPagamento] || vnd.formaPagamento) + ')</span><span>' + brl(vnd.valorTotal) + '</span></div></div><div class="p-4 bg-slate-50 border-t border-slate-200 flex gap-2 no-print"><button type="button" data-action="window-print" class="flex-1 bg-[#1B75BC] text-white font-bold py-2.5 rounded-xl cursor-pointer">Imprimir Cupom</button><button type="button" data-action="close-modals" class="flex-1 bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl cursor-pointer">Fechar</button></div>', { headerNoPrint: true, bodyCls: '' });
+            const docClienteHtml = vnd.clienteDoc ? '<div><strong>CPF / CNPJ do Cliente:</strong> <span class="font-mono">' + esc(vnd.clienteDoc) + '</span></div>' : '';
+            html += modalShell('Nota / Comprovante de Venda — ' + vnd.codigo, '<div id="area-impressao-recibo" class="p-5 space-y-3 text-slate-900 bg-white"><div class="flex justify-center border-b border-dashed border-slate-300 pb-3">' + brandLogoHtml(false) + '</div><div class="text-center font-black text-sm text-[#1B75BC]">' + esc(vnd.codigo) + ' • ' + fmtDate(vnd.data) + '</div><div class="text-[10px] text-center text-slate-500 bg-slate-50 py-1 px-2 rounded-lg">Comprovante de Venda (não substitui nota fiscal oficial SEFAZ/Prefeitura)</div><div><strong>Empresa / CNPJ:</strong> ' + esc(getCompanyName()) + ' — ' + esc(cnpj) + '</div><div><strong>Vendedor:</strong> ' + esc(vnd.vendedor) + '</div><div><strong>Cliente:</strong> ' + esc(vnd.clienteNome || 'Consumidor Balcão') + '</div>' + docClienteHtml + '<div class="border-t border-b border-dashed border-slate-300 py-2 space-y-1">' + itens + '</div><div class="flex justify-between font-black text-sm"><span>Valor Pago (' + esc(METODO_PAGAMENTO_LABEL[vnd.formaPagamento] || vnd.formaPagamento) + ')</span><span>' + brl(vnd.valorTotal) + '</span></div></div><div class="p-4 bg-slate-50 border-t border-slate-200 flex gap-2 no-print"><button type="button" data-action="window-print" class="flex-1 bg-[#1B75BC] text-white font-bold py-2.5 rounded-xl cursor-pointer">Imprimir Nota / Cupom</button><button type="button" data-action="close-modals" class="flex-1 bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl cursor-pointer">Fechar</button></div>', { headerNoPrint: true, bodyCls: '' });
           }
         }
 
@@ -855,6 +856,7 @@
       document.addEventListener('input', (e) => {
         const t = e.target; if (!(t instanceof HTMLInputElement)) return;
         if (t.id === 'input-cliente-venda') state.clienteVenda = t.value;
+        else if (t.id === 'input-cliente-doc-venda') state.clienteDocVenda = t.value;
         else if (t.id === 'input-login-user') state.loginUsuarioInput = t.value;
         else if (t.id === 'input-busca-prod-pc') { state.buscaProdPc = t.value; render(); }
         else if (t.id === 'input-busca-os-pc') { state.buscaOsPc = t.value; render(); }
@@ -1031,14 +1033,15 @@
           }
           const operador = getOperadorNome(); const total = state.carrinho.reduce((a, b) => a + b.precoVenda * b.qtd, 0);
           const cod = nextSequentialCode(state.db.vendas, 'codigo', 'VND-', 1, 4);
-          const novaVenda = { id: 'vnd-' + Date.now(), codigo: cod, data: new Date().toISOString(), vendedor: operador, clienteNome: state.clienteVenda.trim(), formaPagamento: state.metodoVenda, valorTotal: total, itens: state.carrinho.map((i) => ({ id: i.id, nome: i.nome, categoria: i.categoria, qtd: i.qtd, unitario: i.precoVenda })) };
+          const docCli = state.clienteDocVenda.trim();
+          const novaVenda = { id: 'vnd-' + Date.now(), codigo: cod, data: new Date().toISOString(), vendedor: operador, clienteNome: state.clienteVenda.trim(), clienteDoc: docCli, formaPagamento: state.metodoVenda, valorTotal: total, itens: state.carrinho.map((i) => ({ id: i.id, nome: i.nome, categoria: i.categoria, qtd: i.qtd, unitario: i.precoVenda })) };
           state.db.produtos = state.db.produtos.map((p) => { const c = state.carrinho.find((x) => x.id === p.id); return c ? { ...p, estoqueAtual: Math.max(0, p.estoqueAtual - c.qtd) } : p; });
           state.db.vendas.unshift(novaVenda);
           const mLabel = METODO_PAGAMENTO_LABEL[state.metodoVenda] || state.metodoVenda.toUpperCase();
           const resumo = novaVenda.itens.map((i) => i.qtd + 'x ' + i.nome).join(', ');
-          addAudit('venda', 'VENDEU', operador, cod + ' • ' + resumo + ' • ' + brl(total) + ' (' + mLabel + ')');
-          pushPcAlert('Venda Balcão (' + cod + ') • ' + brl(total), resumo + ' • Vendeu: ' + operador, mLabel);
-          state.carrinho = []; state.clienteVenda = ''; state.checkout = false; state.mobileScreen = 'venda_cats'; state.reciboVendaId = novaVenda.id;
+          addAudit('venda', 'VENDEU', operador, cod + ' • ' + resumo + ' • ' + brl(total) + ' (' + mLabel + ')' + (docCli ? ' • Doc: ' + docCli : ''));
+          pushPcAlert('Venda Balcão (' + cod + ') • ' + brl(total), resumo + ' • Vendeu: ' + operador + (docCli ? ' • Doc: ' + docCli : ''), mLabel);
+          state.carrinho = []; state.clienteVenda = ''; state.clienteDocVenda = ''; state.checkout = false; state.mobileScreen = 'venda_cats'; state.reciboVendaId = novaVenda.id;
           saveDb(); render(); notify('Venda ' + cod + ' concluída por ' + operador + '!');
         } else if (act === 'set-cat-os') { state.categoriaOs = el.getAttribute('data-cat') || 'eletronico'; render(); }
         else if (act === 'baixar-os' || act === 'baixar-os-pc') {
