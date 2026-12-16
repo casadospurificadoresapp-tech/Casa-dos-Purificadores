@@ -84,7 +84,6 @@
           const ctx = canvas.getContext('2d');
           if (!ctx) return '';
 
-          // Fundo branco arredondado com borda suave
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, size, size);
 
@@ -92,14 +91,12 @@
           ctx.save();
           ctx.scale(s, s);
 
-          // Arco verde
           ctx.fillStyle = '#84BD41';
           const p1 = new Path2D(
             'M27 8C13.7452 8 3 18.7452 3 32C3 45.2548 13.7452 56 27 56C35.2 56 42.4 51.9 46.8 45.6C41.2 49.5 34.4 51.3 27.3 50.6C16.2 49.5 8 40.1 8.5 29C9 18.6 17.3 10.3 27.7 9.8C30.8 9.6 33.8 10.2 36.5 11.3C33.6 9.2 30.4 8 27 8Z'
           );
           ctx.fill(p1);
 
-          // Casa azul
           ctx.fillStyle = '#1B75BC';
           const p2 = new Path2D(
             'M34 14L15 29H21V45C25.5 43.2 30.5 43.2 35 45C39.5 46.8 43.5 46.8 47 45V29H53L34 14Z'
@@ -107,14 +104,12 @@
           ctx.fill(p2);
           ctx.fillRect(42, 17, 4, 7);
 
-          // Janela branca
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(30.5, 25, 3, 3);
           ctx.fillRect(34.5, 25, 3, 3);
           ctx.fillRect(30.5, 29, 3, 3);
           ctx.fillRect(34.5, 29, 3, 3);
 
-          // Base verde
           ctx.fillStyle = '#84BD41';
           const p3 = new Path2D(
             'M17 47.5C22.5 44.5 29.5 44.8 35 47.5C40.5 50.2 46.5 49.8 51 47C48.2 52.5 41.5 55.5 33.5 55.2C25.5 54.9 19.8 51.8 17 47.5Z'
@@ -145,9 +140,9 @@
 
           const manifestObj = {
             name: isAdm
-              ? 'Casa dos Purificadores • Painel PC'
+              ? 'Casa dos Purificadores • Admin'
               : 'Casa dos Purificadores • App Loja',
-            short_name: isAdm ? 'Purificadores PC' : 'Purificadores',
+            short_name: isAdm ? 'Admin Loja' : 'Purificadores',
             description: 'Sistema de Gestão, Balcão, Oficina e Serviços Externos',
             start_url: startUrl,
             scope: window.location.origin + '/',
@@ -213,7 +208,7 @@
         adminAuth: {
           login: 'admin',
           senha: '1234',
-          nome: 'Administrador (PC)'
+          nome: 'Administrador'
         },
         funcionarios: [
           {
@@ -572,7 +567,7 @@
                 ? {
                     login: String(p.adminAuth.login),
                     senha: String(p.adminAuth.senha || '1234'),
-                    nome: String(p.adminAuth.nome || 'Administrador (PC)')
+                    nome: String(p.adminAuth.nome || 'Administrador')
                   }
                 : cloneData(INITIAL_DB.adminAuth),
             funcionarios: funcs,
@@ -704,7 +699,6 @@
         toast: ''
       };
 
-      // Captura evento nativo de instalação (Chrome / Edge / Android)
       window.addEventListener('beforeinstallprompt', function (e) {
         e.preventDefault();
         state.deferredInstallPrompt = e;
@@ -717,7 +711,7 @@
         state.deferredInstallPrompt = null;
         state.showInstallHelpModal = false;
         render();
-        notify('Aplicativo instalado com sucesso no dispositivo!');
+        notify('Aplicativo instalado com sucesso!');
       });
 
       function getCurrentFuncionario() {
@@ -727,7 +721,7 @@
 
       function getOperadorNome() {
         if (!state.sessao) return 'Operador';
-        if (state.sessao.role === 'admin') return state.db.adminAuth.nome || 'Administrador (PC)';
+        if (state.sessao.role === 'admin') return state.db.adminAuth.nome || 'Administrador';
         const f = getCurrentFuncionario();
         return f ? f.nome : state.sessao.nome || 'Funcionário';
       }
@@ -834,7 +828,7 @@
             '<div class="text-xs font-black text-[#1B75BC]">📲 Instalar Aplicativo</div>' +
             '<div class="text-[11px] text-slate-600 leading-snug">' +
             (state.isAdminPortal
-              ? 'Crie o atalho na Área de Trabalho do PC'
+              ? 'Crie o atalho na Área de Trabalho ou tela inicial'
               : 'Coloque o ícone na tela inicial do seu celular') +
             '</div>' +
             '</div>' +
@@ -848,7 +842,7 @@
             '<div class="bg-gradient-to-r from-[#1B75BC] to-sky-700 text-white px-4 py-2.5 no-print">' +
             '<div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">' +
             '<div class="flex items-center gap-2.5">' +
-            '<span class="text-base">🖥️</span>' +
+            '<span class="text-base">📲</span>' +
             '<div>' +
             '<span class="text-xs font-black">' +
             titulo +
@@ -859,7 +853,7 @@
             '</div>' +
             '</div>' +
             '<div class="flex items-center gap-2">' +
-            '<button type="button" data-action="trigger-install" class="bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black text-xs px-4 py-1.5 rounded-xl shadow cursor-pointer">⬇ Instalar na Área de Trabalho</button>' +
+            '<button type="button" data-action="trigger-install" class="bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black text-xs px-4 py-1.5 rounded-xl shadow cursor-pointer">⬇ Instalar App</button>' +
             '<button type="button" data-action="dismiss-install" class="text-blue-100 hover:text-white text-xs font-bold px-2 py-1 cursor-pointer" title="Fechar aviso">✕</button>' +
             '</div>' +
             '</div>' +
@@ -991,7 +985,7 @@
           : '';
 
         const subtitle = isPc
-          ? 'Acesso Restrito • Painel Administrador (PC)'
+          ? 'Acesso Restrito • Administrador'
           : 'Acesso do Operador';
 
         return (
@@ -1596,7 +1590,7 @@
               vis.id +
               '" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black py-3.5 px-4 rounded-2xl text-xs shadow cursor-pointer">Confirmar ' +
               esc(METODO_PAGAMENTO_LABEL[state.metodoExterno]) +
-              ' e Avisar PC Admin</button>' +
+              ' e Avisar Admin</button>' +
               '</div>';
           }
         }
@@ -1655,7 +1649,7 @@
       }
 
       // ======================================================================
-      // RENDERIZAÇÃO MODO PC (ADMIN LOGADO)
+      // RENDERIZAÇÃO PAINEL ADMIN (FUNCIONA NO PC E NO CELULAR)
       // ======================================================================
       function renderPc() {
         const tabs = [
@@ -1847,7 +1841,7 @@
           content =
             '<div>' +
             '<h1 class="text-xl font-black text-slate-900">Produtos, Nomes e Preços</h1>' +
-            '<p class="text-xs text-slate-500">Crie novos itens com foto, edite nomes/valores ou exclua produtos do catálogo (aparece na hora no celular)</p>' +
+            '<p class="text-xs text-slate-500">Crie novos itens com foto, edite nomes/valores ou exclua produtos do catálogo</p>' +
             '</div>' +
             '<form id="form-novo-produto" class="bg-slate-50 p-4 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-6 gap-2.5 items-end">' +
             '<div class="md:col-span-2">' +
@@ -2164,7 +2158,7 @@
             '<p class="text-xs text-slate-500">Crie contas com login/senha automáticos, veja as senhas atuais e envie o link exclusivo do funcionário</p>' +
             '</div>' +
             '<div class="flex flex-wrap gap-2">' +
-            '<button type="button" data-action="copy-admin-url" class="bg-blue-50 hover:bg-blue-100 text-[#1B75BC] border border-blue-200 text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer">Copiar Link do PC Admin</button>' +
+            '<button type="button" data-action="copy-admin-url" class="bg-blue-50 hover:bg-blue-100 text-[#1B75BC] border border-blue-200 text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer">Copiar Link do Admin</button>' +
             '<button type="button" data-action="open-pass-modal" class="bg-slate-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer">Alterar Minha Senha (Admin)</button>' +
             '</div>' +
             '</div>' +
@@ -2246,11 +2240,11 @@
           '<div class="flex-1 max-w-7xl w-full mx-auto bg-white border-x border-slate-200 flex flex-col lg:flex-row">' +
           '<aside class="w-full lg:w-64 bg-slate-50 border-b lg:border-b-0 lg:border-r border-slate-200 p-4 space-y-4">' +
           brandLogoHtml(false) +
-          '<div class="flex lg:flex-col gap-1.5 overflow-x-auto">' +
+          '<div class="flex lg:flex-col gap-1.5 overflow-x-auto pb-1 lg:pb-0">' +
           tabs +
           '</div>' +
           '</aside>' +
-          '<div class="flex-1 p-5 lg:p-7 space-y-5 overflow-y-auto">' +
+          '<div class="flex-1 p-4 sm:p-5 lg:p-7 space-y-5 overflow-y-auto">' +
           content +
           '</div>' +
           '</div>'
@@ -2337,7 +2331,7 @@
 
         if (state.showPassModal && state.sessao) {
           const isAdmin = state.sessao.role === 'admin';
-          const titulo = isAdmin ? 'Alterar Senha do Administrador (PC)' : 'Alterar Minha Senha de Acesso';
+          const titulo = isAdmin ? 'Alterar Senha do Administrador' : 'Alterar Minha Senha de Acesso';
           html +=
             '<div class="fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4 no-print">' +
             '<form id="form-change-pass" class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-2xl">' +
@@ -2700,7 +2694,7 @@
           ? renderInstallBanner('pc') +
             '<header class="bg-slate-900 text-white px-4 py-2.5 sticky top-0 z-30 shadow no-print">' +
             '<div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">' +
-            '<span class="text-xs font-bold text-slate-300">Casa dos Purificadores • Painel Administrador (PC)</span>' +
+            '<span class="text-xs font-bold text-slate-300">Casa dos Purificadores • Painel Administrador</span>' +
             '<div class="flex items-center gap-2">' +
             '<span class="text-[11px] font-semibold text-emerald-400">● ' +
             esc(state.db.adminAuth.nome) +
@@ -2815,7 +2809,7 @@
               state.pcTab = 'dashboard';
               saveSession(state.sessao);
               render();
-              notify('Bem-vindo ao Painel Administrador (PC)!');
+              notify('Bem-vindo ao Painel Administrador!');
             } else {
               state.loginErro = 'Login ou senha inválidos.';
               render();
@@ -2855,7 +2849,7 @@
           }
           if (state.sessao && state.sessao.role === 'admin') {
             state.db.adminAuth.senha = nova;
-            addAudit('equipe', 'ALTEROU SENHA ADMIN', 'Administrador (PC)', 'Senha do PC Admin atualizada');
+            addAudit('equipe', 'ALTEROU SENHA ADMIN', 'Administrador', 'Senha do Admin atualizada');
             saveDb();
             state.showPassModal = false;
             render();
@@ -2939,7 +2933,7 @@
           addAudit(
             'produto',
             'CRIOU PRODUTO',
-            'Administrador (PC)',
+            'Administrador',
             '"' + nome + '" (' + categoria + ') • ' + brl(venda) + ' • Estoque: ' + estoque
           );
           saveDb();
@@ -2971,7 +2965,7 @@
           addAudit(
             'produto',
             'EDITOU PRODUTO',
-            'Administrador (PC)',
+            'Administrador',
             '"' + nome + '" • Valor: ' + brl(venda) + ' • Estoque: ' + est + ' un.'
           );
           state.editProdutoId = null;
@@ -3014,7 +3008,7 @@
           addAudit(
             'externo',
             'AGENDOU VISITA',
-            'Administrador (PC)',
+            'Administrador',
             numeroOs + ' • ' + clienteNome + ' • ' + tipoServico + ' (' + data + ' ' + horario + ')'
           );
           saveDb();
@@ -3042,7 +3036,7 @@
           addAudit(
             'equipe',
             'CRIOU FUNCIONÁRIO',
-            'Administrador (PC)',
+            'Administrador',
             nome + ' (' + cargo + ') • Login: ' + loginGerado
           );
           saveDb();
@@ -3118,7 +3112,7 @@
           } catch (err) {
             // Ignora bloqueio de clipboard
           }
-          notify('Link exclusivo do PC Admin copiado!');
+          notify('Link do Administrador copiado!');
         } else if (act === 'open-pass-modal') {
           state.showPassModal = true;
           render();
@@ -3153,7 +3147,7 @@
             addAudit(
               'equipe',
               'GEROU NOVA SENHA',
-              'Administrador (PC)',
+              'Administrador',
               'Nova senha gerada para ' + f.nome
             );
             saveDb();
@@ -3243,7 +3237,7 @@
           state.categoriaOs = el.getAttribute('data-cat') || 'eletronico';
           render();
         } else if (act === 'baixar-os' || act === 'baixar-os-pc') {
-          const resp = act === 'baixar-os-pc' ? 'Administrador (PC)' : getOperadorNome();
+          const resp = act === 'baixar-os-pc' ? 'Administrador' : getOperadorNome();
           const alvo = state.db.ordensServico.find((o) => o.id === id);
           if (!alvo) return;
           state.db.ordensServico = state.db.ordensServico.map((o) =>
@@ -3387,7 +3381,7 @@
             addAudit(
               'produto',
               'EXCLUIU PRODUTO',
-              'Administrador (PC)',
+              'Administrador',
               '"' + alvo.nome + '" removido do catálogo'
             );
             saveDb();
