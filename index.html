@@ -505,13 +505,15 @@
         return parts[0] + '.' + parts[parts.length - 1];
       }
 
-      function generateUniqueLogin(nome, listaFunc) {
+      function generateUniqueLogin(nome, listaFunc, ignoreId) {
         const base = slugifyLogin(nome);
         let candidate = base;
         let counter = 2;
         while (
           candidate === 'admin' ||
-          listaFunc.some((f) => String(f.login || '').toLowerCase() === candidate)
+          listaFunc.some(
+            (f) => f.id !== ignoreId && String(f.login || '').toLowerCase() === candidate
+          )
         ) {
           candidate = base + counter;
           counter++;
@@ -535,6 +537,15 @@
         const base = getAppBaseUrl();
         const sep = base.includes('?') ? '&' : '?';
         return base + sep + 'u=' + encodeURIComponent(login || '');
+      }
+
+      function gearIconHtml() {
+        return (
+          '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+          '<circle cx="12" cy="12" r="3"/>' +
+          '<path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>' +
+          '</svg>'
+        );
       }
 
       function loadDb() {
@@ -657,6 +668,8 @@
         showInstallHelpModal: false,
         showPassModal: false,
         inviteModal: null,
+        editFuncId: null,
+        confirmDeleteFuncId: null,
         mobileScreen: 'home',
         categoriaVenda: 'refis',
         carrinho: [],
@@ -1764,9 +1777,16 @@
                 '<td class="py-3 px-4">' +
                 '<div class="flex items-center gap-2.5">' +
                 produtoThumbHtml(p.imagem, p.nome, 'w-11 h-11') +
-                '<div>' +
-                '<div class="font-bold text-slate-900">' +
+                '<div class="min-w-0">' +
+                '<div class="flex items-center gap-1.5">' +
+                '<span class="font-bold text-slate-900">' +
                 esc(p.nome) +
+                '</span>' +
+                '<button type="button" data-action="edit-prod" data-id="' +
+                p.id +
+                '" title="Configurar ou excluir produto" class="p-1 rounded-lg text-slate-500 hover:text-[#1B75BC] hover:bg-blue-50 transition cursor-pointer shrink-0">' +
+                gearIconHtml() +
+                '</button>' +
                 '</div>' +
                 '<div class="text-slate-500 text-[11px]">' +
                 esc(p.compativel || '') +
@@ -1792,10 +1812,12 @@
                 p.estoqueAtual +
                 ' un.</span>' +
                 '</td>' +
-                '<td class="py-3 px-4 text-right space-x-1">' +
+                '<td class="py-3 px-4 text-right">' +
                 '<button type="button" data-action="edit-prod" data-id="' +
                 p.id +
-                '" class="px-2.5 py-1 rounded-lg bg-blue-50 text-[#1B75BC] font-bold cursor-pointer">Editar / Excluir</button>' +
+                '" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1B75BC] font-bold cursor-pointer">' +
+                gearIconHtml() +
+                '<span>Gerenciar</span></button>' +
                 '</td>' +
                 '</tr>'
               );
@@ -1809,7 +1831,7 @@
           content =
             '<div>' +
             '<h1 class="text-xl font-black text-slate-900">Produtos, Nomes e Preços</h1>' +
-            '<p class="text-xs text-slate-500">Crie novos itens com foto, edite nomes/valores ou exclua produtos do catálogo</p>' +
+            '<p class="text-xs text-slate-500">Crie novos itens com foto ou clique na engrenagem ao lado do produto para editar ou excluir</p>' +
             '</div>' +
             '<form id="form-novo-produto" class="bg-slate-50 p-4 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-6 gap-2.5 items-end">' +
             '<div class="md:col-span-2">' +
@@ -2060,9 +2082,16 @@
                 (f.ativo !== false ? 'border-slate-200 bg-white' : 'border-slate-200 bg-slate-100 opacity-75') +
                 ' space-y-2.5">' +
                 '<div class="flex items-start justify-between gap-2">' +
-                '<div>' +
-                '<div class="text-sm font-black text-slate-900">' +
+                '<div class="min-w-0">' +
+                '<div class="flex items-center gap-1.5">' +
+                '<span class="text-sm font-black text-slate-900 truncate">' +
                 esc(f.nome) +
+                '</span>' +
+                '<button type="button" data-action="edit-func" data-id="' +
+                f.id +
+                '" title="Editar nome, celular, senha ou excluir funcionário" class="p-1 rounded-lg text-slate-500 hover:text-[#1B75BC] hover:bg-blue-50 transition cursor-pointer shrink-0">' +
+                gearIconHtml() +
+                '</button>' +
                 '</div>' +
                 '<div class="text-xs text-slate-500">' +
                 esc(f.cargo) +
@@ -2070,7 +2099,7 @@
                 esc(f.celular || 'Sem celular') +
                 '</div>' +
                 '</div>' +
-                '<span class="text-[10px] font-black px-2 py-0.5 rounded-full ' +
+                '<span class="text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ' +
                 (f.ativo !== false ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-300 text-slate-700') +
                 '">' +
                 (f.ativo !== false ? 'ATIVO' : 'INATIVO') +
@@ -2105,9 +2134,11 @@
                 '<button type="button" data-action="open-invite" data-id="' +
                 f.id +
                 '" class="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold py-2 rounded-xl cursor-pointer">Link / WhatsApp</button>' +
-                '<button type="button" data-action="reset-func-pass" data-id="' +
+                '<button type="button" data-action="edit-func" data-id="' +
                 f.id +
-                '" class="bg-blue-50 hover:bg-blue-100 text-[#1B75BC] text-[11px] font-bold py-2 rounded-xl cursor-pointer">Nova Senha</button>' +
+                '" class="inline-flex items-center justify-center gap-1 bg-blue-50 hover:bg-blue-100 text-[#1B75BC] text-[11px] font-bold py-2 rounded-xl cursor-pointer">' +
+                gearIconHtml() +
+                '<span>Editar / Excluir</span></button>' +
                 '</div>' +
                 '<button type="button" data-action="toggle-func" data-id="' +
                 f.id +
@@ -2123,7 +2154,7 @@
             '<div class="flex flex-wrap items-center justify-between gap-2">' +
             '<div>' +
             '<h1 class="text-xl font-black text-slate-900">Equipe, Senhas e Links de Acesso</h1>' +
-            '<p class="text-xs text-slate-500">Crie contas com login/senha automáticos, veja as senhas atuais e envie o link para o funcionário</p>' +
+            '<p class="text-xs text-slate-500">Crie contas com login/senha automáticos ou clique na engrenagem ao lado do nome para editar ou excluir</p>' +
             '</div>' +
             '<button type="button" data-action="open-pass-modal" class="bg-slate-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer">Alterar Minha Senha (Admin)</button>' +
             '</div>' +
@@ -2217,10 +2248,71 @@
       }
 
       // ======================================================================
-      // MODAIS (AJUDA INSTALAÇÃO, CONVITE, SENHA, COMPROVANTES, PRODUTOS, OS)
+      // MODAIS (FUNCIONÁRIO ENGRENAGEM, PRODUTO ENGRENAGEM, INSTALAÇÃO, ETC.)
       // ======================================================================
       function renderModals() {
         let html = '';
+
+        if (state.editFuncId) {
+          const func = state.db.funcionarios.find((f) => f.id === state.editFuncId);
+          if (func) {
+            const deleteFuncSection =
+              state.confirmDeleteFuncId === func.id
+                ? '<div class="p-3 rounded-xl bg-red-50 border border-red-200 space-y-2">' +
+                  '<div class="text-xs font-extrabold text-red-800">Confirmar exclusão definitiva de "' +
+                  esc(func.nome) +
+                  '"?</div>' +
+                  '<div class="flex gap-2">' +
+                  '<button type="button" data-action="confirm-del-func" data-id="' +
+                  func.id +
+                  '" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-black py-2 rounded-xl text-xs cursor-pointer">Sim, Excluir</button>' +
+                  '<button type="button" data-action="cancel-del-func" class="flex-1 bg-white border border-slate-300 text-slate-700 font-bold py-2 rounded-xl text-xs cursor-pointer">Cancelar</button>' +
+                  '</div>' +
+                  '</div>'
+                : '<div class="flex gap-2 pt-1">' +
+                  '<button type="button" data-action="ask-del-func" data-id="' +
+                  func.id +
+                  '" class="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-extrabold py-2.5 px-3.5 rounded-xl text-xs cursor-pointer">Excluir</button>' +
+                  '<button type="submit" class="flex-1 bg-[#1B75BC] hover:bg-[#155d96] text-white font-bold py-2.5 rounded-xl text-xs cursor-pointer">Salvar Alterações</button>' +
+                  '</div>';
+
+            html +=
+              '<div class="fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4 no-print">' +
+              '<form id="form-edit-func" data-id="' +
+              func.id +
+              '" class="bg-white rounded-2xl max-w-md w-full p-5 space-y-3 shadow-2xl">' +
+              '<div class="flex items-center justify-between">' +
+              '<div class="flex items-center gap-1.5 text-slate-900">' +
+              gearIconHtml() +
+              '<h3 class="font-black text-sm">Configurar Funcionário</h3>' +
+              '</div>' +
+              '<button type="button" data-action="close-modals" class="text-slate-500 font-black px-2 cursor-pointer">✕</button>' +
+              '</div>' +
+              '<div class="bg-slate-100 rounded-xl px-3 py-2 text-xs flex justify-between">' +
+              '<span class="text-slate-600 font-semibold">Login de acesso:</span>' +
+              '<strong class="font-mono text-slate-900">' +
+              esc(func.login) +
+              '</strong>' +
+              '</div>' +
+              '<div><label class="text-xs font-bold text-slate-700 block mb-1">Nome Completo *</label><input name="nome" type="text" required value="' +
+              esc(func.nome) +
+              '" class="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-semibold"/></div>' +
+              '<div class="grid grid-cols-2 gap-2">' +
+              '<div><label class="text-xs font-bold text-slate-700 block mb-1">Celular / WhatsApp</label><input name="celular" type="tel" value="' +
+              esc(func.celular || '') +
+              '" class="w-full p-2.5 rounded-xl border border-slate-300 text-xs"/></div>' +
+              '<div><label class="text-xs font-bold text-slate-700 block mb-1">Senha *</label><input name="senha" type="text" required minlength="4" value="' +
+              esc(func.senha || '') +
+              '" class="w-full p-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold"/></div>' +
+              '</div>' +
+              '<div><label class="text-xs font-bold text-slate-700 block mb-1">Função / Cargo *</label><input name="cargo" type="text" required value="' +
+              esc(func.cargo || '') +
+              '" class="w-full p-2.5 rounded-xl border border-slate-300 text-xs"/></div>' +
+              deleteFuncSection +
+              '</form>' +
+              '</div>';
+          }
+        }
 
         if (state.showInstallHelpModal) {
           const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
@@ -2543,7 +2635,10 @@
               editProd.id +
               '" class="bg-white rounded-2xl max-w-md w-full p-5 space-y-3 shadow-2xl">' +
               '<div class="flex items-center justify-between">' +
-              '<h3 class="font-black text-sm text-slate-900">Editar Produto</h3>' +
+              '<div class="flex items-center gap-1.5 text-slate-900">' +
+              gearIconHtml() +
+              '<h3 class="font-black text-sm">Configurar Produto</h3>' +
+              '</div>' +
               '<button type="button" data-action="close-modals" class="text-slate-500 font-black px-2 cursor-pointer">✕</button>' +
               '</div>' +
               '<div><label class="text-xs font-bold text-slate-700 block mb-1">Nome do Produto *</label><input name="nome" type="text" required value="' +
@@ -2764,7 +2859,6 @@
           const senhaDigitada = String(fd.get('senha') || '').trim();
           state.loginUsuarioInput = String(fd.get('login') || '').trim();
 
-          // 1) Verifica se é o login e senha do Administrador
           if (
             loginDigitado === String(state.db.adminAuth.login || '').toLowerCase() &&
             senhaDigitada === String(state.db.adminAuth.senha || '')
@@ -2778,7 +2872,6 @@
             return;
           }
 
-          // 2) Caso contrário, verifica se é um Funcionário cadastrado
           const func = state.db.funcionarios.find(
             (f) => String(f.login || '').toLowerCase() === loginDigitado
           );
@@ -2800,6 +2893,39 @@
             render();
             notify('Bem-vindo, ' + func.nome + '!');
           }
+        } else if (form.id === 'form-edit-func') {
+          const id = form.dataset.id;
+          const nome = String(fd.get('nome') || '').trim();
+          const celular = String(fd.get('celular') || '').replace(/\D/g, '');
+          const senha = String(fd.get('senha') || '').trim();
+          const cargo = String(fd.get('cargo') || '').trim();
+          if (!nome || !cargo || senha.length < 4) {
+            notify('Preencha nome, cargo e uma senha com pelo menos 4 caracteres.');
+            return;
+          }
+
+          state.db.funcionarios = state.db.funcionarios.map((f) =>
+            f.id === id
+              ? {
+                  ...f,
+                  nome,
+                  celular,
+                  senha,
+                  cargo
+                }
+              : f
+          );
+          addAudit(
+            'equipe',
+            'EDITOU FUNCIONÁRIO',
+            'Administrador',
+            nome + ' (' + cargo + ') • Celular/Senha atualizados'
+          );
+          state.editFuncId = null;
+          state.confirmDeleteFuncId = null;
+          saveDb();
+          render();
+          notify('Dados de ' + nome + ' atualizados!');
         } else if (form.id === 'form-change-pass') {
           const nova = String(fd.get('novaSenha') || '').trim();
           const conf = String(fd.get('confirmaSenha') || '').trim();
@@ -3067,6 +3193,32 @@
           saveSession(null);
           render();
           notify('Você saiu do sistema.');
+        } else if (act === 'edit-func') {
+          state.editFuncId = id;
+          state.confirmDeleteFuncId = null;
+          render();
+        } else if (act === 'ask-del-func') {
+          state.confirmDeleteFuncId = id;
+          render();
+        } else if (act === 'cancel-del-func') {
+          state.confirmDeleteFuncId = null;
+          render();
+        } else if (act === 'confirm-del-func') {
+          const alvo = state.db.funcionarios.find((f) => f.id === id);
+          if (alvo) {
+            state.db.funcionarios = state.db.funcionarios.filter((f) => f.id !== id);
+            addAudit(
+              'equipe',
+              'EXCLUIU FUNCIONÁRIO',
+              'Administrador',
+              '"' + alvo.nome + '" removido da equipe'
+            );
+            saveDb();
+            notify('Funcionário "' + alvo.nome + '" excluído!');
+          }
+          state.editFuncId = null;
+          state.confirmDeleteFuncId = null;
+          render();
         } else if (act === 'open-pass-modal') {
           state.showPassModal = true;
           render();
@@ -3093,21 +3245,6 @@
               // Ignora bloqueio de clipboard
             }
             notify('Link, login e senha copiados!');
-          }
-        } else if (act === 'reset-func-pass') {
-          const f = state.db.funcionarios.find((item) => item.id === id);
-          if (f) {
-            f.senha = generateAutoPassword();
-            addAudit(
-              'equipe',
-              'GEROU NOVA SENHA',
-              'Administrador',
-              'Nova senha gerada para ' + f.nome
-            );
-            saveDb();
-            openFuncionarioInvite(f);
-            render();
-            notify('Nova senha gerada para ' + f.nome + '!');
           }
         } else if (act === 'go-mobile') {
           state.mobileScreen = el.getAttribute('data-screen') || 'home';
@@ -3412,6 +3549,8 @@
         } else if (act === 'window-print') {
           window.print();
         } else if (act === 'close-modals') {
+          state.editFuncId = null;
+          state.confirmDeleteFuncId = null;
           state.showInstallHelpModal = false;
           state.inviteModal = null;
           state.showPassModal = false;
