@@ -552,6 +552,17 @@
         );
       }
 
+      function trashIconHtml() {
+        return (
+          '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">' +
+          '<polyline points="3 6 5 6 21 6"/>' +
+          '<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>' +
+          '<line x1="10" y1="11" x2="10" y2="17"/>' +
+          '<line x1="14" y1="11" x2="14" y2="17"/>' +
+          '</svg>'
+        );
+      }
+
       function normalizeDb(p) {
         if (!p || typeof p !== 'object') return cloneData(INITIAL_DB);
         const funcs =
@@ -683,6 +694,7 @@
         inviteModal: null,
         editFuncId: null,
         confirmDeleteFuncId: null,
+        confirmAction: null,
         mobileScreen: 'home',
         categoriaVenda: 'refis',
         carrinho: [],
@@ -1791,29 +1803,40 @@
           const abertasOs = state.db.ordensServico.filter((o) => o.status !== 'entregue').length;
           const criticos = state.db.produtos.filter((p) => p.estoqueAtual <= p.estoqueMinimo);
 
-          const feed = state.db.alertasAoVivo
-            .map(
-              (al) =>
-                '<div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-start justify-between gap-2">' +
-                '<div>' +
-                '<div class="text-xs font-extrabold text-slate-900">' +
-                esc(al.titulo) +
-                '</div>' +
-                '<div class="text-[11px] text-slate-600">' +
-                esc(al.detalhe) +
-                '</div>' +
-                '<div class="text-[10px] text-slate-400">' +
-                fmtDate(al.hora) +
-                '</div>' +
-                '</div>' +
-                (al.metodo
-                  ? '<span class="text-[10px] font-black bg-[#1B75BC] text-white px-2.5 py-1 rounded-lg shrink-0">' +
-                    esc(al.metodo) +
-                    '</span>'
-                  : '') +
-                '</div>'
-            )
-            .join('');
+          const feed = state.db.alertasAoVivo.length
+            ? state.db.alertasAoVivo
+                .map(
+                  (al) =>
+                    '<div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-start justify-between gap-2">' +
+                    '<div class="min-w-0">' +
+                    '<div class="text-xs font-extrabold text-slate-900">' +
+                    esc(al.titulo) +
+                    '</div>' +
+                    '<div class="text-[11px] text-slate-600">' +
+                    esc(al.detalhe) +
+                    '</div>' +
+                    '<div class="text-[10px] text-slate-400">' +
+                    fmtDate(al.hora) +
+                    '</div>' +
+                    '</div>' +
+                    '<div class="flex items-center gap-1.5 shrink-0">' +
+                    (al.metodo
+                      ? '<span class="text-[10px] font-black bg-[#1B75BC] text-white px-2.5 py-1 rounded-lg">' +
+                        esc(al.metodo) +
+                        '</span>'
+                      : '') +
+                    '<button type="button" data-action="del-alerta" data-id="' +
+                    al.id +
+                    '" title="Remover este alerta" class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer">✕</button>' +
+                    '</div>' +
+                    '</div>'
+                )
+                .join('')
+            : '<p class="text-xs text-slate-400 py-4 text-center">Nenhum alerta na lista.</p>';
+
+          const clearAlertasBtn = state.db.alertasAoVivo.length
+            ? '<button type="button" data-action="ask-clear-alertas" class="text-[10px] font-extrabold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-2.5 py-1 rounded-lg cursor-pointer">Limpar Alertas</button>'
+            : '';
 
           const criticosHtml = criticos.length
             ? criticos
@@ -1857,7 +1880,10 @@
             '</div>' +
             '<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">' +
             '<div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">' +
-            '<div class="flex items-center justify-between"><h2 class="font-extrabold text-sm text-slate-900">Alertas e Pagamentos ao Vivo</h2><span class="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">TEMPO REAL</span></div>' +
+            '<div class="flex items-center justify-between gap-2">' +
+            '<div class="flex items-center gap-2"><h2 class="font-extrabold text-sm text-slate-900">Alertas e Pagamentos ao Vivo</h2><span class="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">TEMPO REAL</span></div>' +
+            clearAlertasBtn +
+            '</div>' +
             '<div class="space-y-2 max-h-72 overflow-y-auto">' +
             feed +
             '</div>' +
@@ -2067,6 +2093,11 @@
                 '<button type="button" data-action="print-visita" data-id="' +
                 v.id +
                 '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS Externa</button>' +
+                '<button type="button" data-action="ask-del-visita" data-id="' +
+                v.id +
+                '" class="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">' +
+                trashIconHtml() +
+                '<span>Excluir</span></button>' +
                 '</div>' +
                 statusHtml +
                 '</div>'
@@ -2174,7 +2205,8 @@
                     brl(os.valorOrcamento) +
                     '</div>'
                   : '') +
-                '<div class="flex flex-wrap gap-2 pt-1">' +
+                '<div class="flex flex-wrap items-center justify-between gap-2 pt-1">' +
+                '<div class="flex flex-wrap gap-2">' +
                 '<button type="button" data-action="open-orc" data-id="' +
                 os.id +
                 '" class="bg-[#1B75BC] text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Editar Orçamento</button>' +
@@ -2183,6 +2215,12 @@
                 '" class="bg-slate-100 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Comprovante</button>' +
                 whatsBtn +
                 baixarBtn +
+                '</div>' +
+                '<button type="button" data-action="ask-del-os" data-id="' +
+                os.id +
+                '" class="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">' +
+                trashIconHtml() +
+                '<span>Excluir OS</span></button>' +
                 '</div>' +
                 '</div>'
               );
@@ -2320,37 +2358,57 @@
               ? state.db.auditoria
               : state.db.auditoria.filter((a) => a.tipo === state.filtroAuditPc);
 
-          const rowsAud = listaAud
-            .map(
-              (a) =>
-                '<tr>' +
-                '<td class="py-3 px-4 text-slate-500 whitespace-nowrap">' +
-                fmtDate(a.hora) +
-                '</td>' +
-                '<td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-blue-50 text-[#1B75BC] font-black text-[10px]">' +
-                esc(a.acao) +
-                '</span></td>' +
-                '<td class="py-3 px-4 font-extrabold text-slate-900">' +
-                esc(a.responsavel) +
-                '</td>' +
-                '<td class="py-3 px-4 text-slate-700">' +
-                esc(a.detalhe) +
-                '</td>' +
-                '</tr>'
-            )
-            .join('');
+          const clearAuditBtn = listaAud.length
+            ? '<button type="button" data-action="ask-clear-audit" class="inline-flex items-center gap-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-extrabold px-3.5 py-2 rounded-xl cursor-pointer">' +
+              trashIconHtml() +
+              '<span>' +
+              (state.filtroAuditPc === 'todos' ? 'Limpar Todo o Histórico' : 'Limpar Esta Categoria') +
+              '</span></button>'
+            : '';
+
+          const rowsAud = listaAud.length
+            ? listaAud
+                .map(
+                  (a) =>
+                    '<tr class="hover:bg-slate-50/80">' +
+                    '<td class="py-3 px-4 text-slate-500 whitespace-nowrap">' +
+                    fmtDate(a.hora) +
+                    '</td>' +
+                    '<td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-blue-50 text-[#1B75BC] font-black text-[10px]">' +
+                    esc(a.acao) +
+                    '</span></td>' +
+                    '<td class="py-3 px-4 font-extrabold text-slate-900">' +
+                    esc(a.responsavel) +
+                    '</td>' +
+                    '<td class="py-3 px-4 text-slate-700">' +
+                    esc(a.detalhe) +
+                    '</td>' +
+                    '<td class="py-3 px-4 text-right">' +
+                    '<button type="button" data-action="del-audit-item" data-id="' +
+                    a.id +
+                    '" title="Apagar este registro do histórico" class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer">' +
+                    trashIconHtml() +
+                    '</button>' +
+                    '</td>' +
+                    '</tr>'
+                )
+                .join('')
+            : '<tr><td colspan="5" class="py-8 px-4 text-center text-slate-400 font-semibold">Nenhum registro no histórico.</td></tr>';
 
           content =
+            '<div class="flex flex-wrap items-center justify-between gap-2">' +
             '<div>' +
             '<h1 class="text-xl font-black text-slate-900">Auditoria — Quem Vendeu, Recebeu e Entregou</h1>' +
-            '<p class="text-xs text-slate-500">Registro completo de responsabilidade por operador</p>' +
+            '<p class="text-xs text-slate-500">Apague registros individuais na lixeira ao lado de cada linha ou limpe o histórico completo</p>' +
+            '</div>' +
+            clearAuditBtn +
             '</div>' +
             '<div class="flex flex-wrap gap-1.5">' +
             filtros +
             '</div>' +
             '<div class="overflow-x-auto border border-slate-200 rounded-2xl">' +
             '<table class="w-full text-left text-xs">' +
-            '<thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase"><tr><th class="py-3 px-4">Data / Hora</th><th class="py-3 px-4">Ação</th><th class="py-3 px-4">Funcionário</th><th class="py-3 px-4">Detalhes</th></tr></thead>' +
+            '<thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase"><tr><th class="py-3 px-4">Data / Hora</th><th class="py-3 px-4">Ação</th><th class="py-3 px-4">Funcionário</th><th class="py-3 px-4">Detalhes</th><th class="py-3 px-4 text-right">Apagar</th></tr></thead>' +
             '<tbody class="divide-y divide-slate-100">' +
             rowsAud +
             '</tbody>' +
@@ -2375,6 +2433,30 @@
 
       function renderModals() {
         let html = '';
+
+        if (state.confirmAction) {
+          const ca = state.confirmAction;
+          html +=
+            '<div class="fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4 no-print">' +
+            '<div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-2xl">' +
+            '<div class="flex items-center justify-between">' +
+            '<h3 class="font-black text-sm text-red-700">' +
+            esc(ca.titulo) +
+            '</h3>' +
+            '<button type="button" data-action="close-modals" class="text-slate-500 font-black px-2 cursor-pointer">✕</button>' +
+            '</div>' +
+            '<p class="text-xs text-slate-700 leading-relaxed">' +
+            esc(ca.mensagem) +
+            '</p>' +
+            '<div class="flex gap-2 pt-1">' +
+            '<button type="button" data-action="close-modals" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-xs cursor-pointer">Cancelar</button>' +
+            '<button type="button" data-action="exec-confirm" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-black py-2.5 rounded-xl text-xs cursor-pointer">' +
+            esc(ca.botaoTexto || 'Sim, Apagar') +
+            '</button>' +
+            '</div>' +
+            '</div>' +
+            '</div>';
+        }
 
         if (state.editFuncId) {
           const func = state.db.funcionarios.find((f) => f.id === state.editFuncId);
@@ -3280,7 +3362,88 @@
         const act = el.getAttribute('data-action');
         const id = el.getAttribute('data-id');
 
-        if (act === 'trigger-install') {
+        if (act === 'del-audit-item') {
+          state.db.auditoria = state.db.auditoria.filter((a) => a.id !== id);
+          saveDb();
+          render();
+          notify('Registro removido do histórico.');
+        } else if (act === 'ask-clear-audit') {
+          const isTodos = state.filtroAuditPc === 'todos';
+          state.confirmAction = {
+            type: 'clear-audit',
+            filtro: state.filtroAuditPc,
+            titulo: isTodos ? 'Limpar Todo o Histórico?' : 'Limpar Histórico Filtrado?',
+            mensagem: isTodos
+              ? 'Todos os registros da auditoria serão apagados permanentemente da nuvem.'
+              : 'Todos os registros da categoria selecionada serão apagados permanentemente.',
+            botaoTexto: 'Sim, Limpar'
+          };
+          render();
+        } else if (act === 'del-alerta') {
+          state.db.alertasAoVivo = state.db.alertasAoVivo.filter((al) => al.id !== id);
+          saveDb();
+          render();
+          notify('Alerta removido.');
+        } else if (act === 'ask-clear-alertas') {
+          state.confirmAction = {
+            type: 'clear-alertas',
+            titulo: 'Limpar Todos os Alertas?',
+            mensagem: 'A lista de alertas e pagamentos ao vivo será esvaziada.',
+            botaoTexto: 'Sim, Limpar Alertas'
+          };
+          render();
+        } else if (act === 'ask-del-os') {
+          const alvo = state.db.ordensServico.find((o) => o.id === id);
+          if (!alvo) return;
+          state.confirmAction = {
+            type: 'del-os',
+            id: alvo.id,
+            titulo: 'Excluir ' + alvo.numero + '?',
+            mensagem: 'Deseja apagar permanentemente a OS de ' + alvo.clienteNome + ' (' + alvo.modelo + ')?',
+            botaoTexto: 'Sim, Excluir OS'
+          };
+          render();
+        } else if (act === 'ask-del-visita') {
+          const alvo = state.db.visitas.find((v) => v.id === id);
+          if (!alvo) return;
+          state.confirmAction = {
+            type: 'del-visita',
+            id: alvo.id,
+            titulo: 'Excluir ' + (alvo.numeroOs || 'Visita') + '?',
+            mensagem: 'Deseja apagar permanentemente o agendamento de ' + alvo.clienteNome + '?',
+            botaoTexto: 'Sim, Excluir'
+          };
+          render();
+        } else if (act === 'exec-confirm') {
+          const ca = state.confirmAction;
+          if (ca) {
+            if (ca.type === 'clear-audit') {
+              if (ca.filtro === 'todos') {
+                state.db.auditoria = [];
+              } else {
+                state.db.auditoria = state.db.auditoria.filter((a) => a.tipo !== ca.filtro);
+              }
+              saveDb();
+              notify('Histórico limpo com sucesso!');
+            } else if (ca.type === 'clear-alertas') {
+              state.db.alertasAoVivo = [];
+              saveDb();
+              notify('Alertas limpos com sucesso!');
+            } else if (ca.type === 'del-os') {
+              const alvo = state.db.ordensServico.find((o) => o.id === ca.id);
+              state.db.ordensServico = state.db.ordensServico.filter((o) => o.id !== ca.id);
+              saveDb();
+              notify((alvo ? alvo.numero : 'OS') + ' excluída!');
+            } else if (ca.type === 'del-visita') {
+              const alvo = state.db.visitas.find((v) => v.id === ca.id);
+              state.db.visitas = state.db.visitas.filter((v) => v.id !== ca.id);
+              saveDb();
+              notify((alvo ? alvo.numeroOs : 'Agendamento') + ' excluído!');
+            }
+          }
+          state.confirmAction = null;
+          render();
+        } else if (act === 'trigger-install') {
           if (state.deferredInstallPrompt) {
             state.deferredInstallPrompt.prompt();
             state.deferredInstallPrompt.userChoice
@@ -3657,6 +3820,7 @@
         } else if (act === 'window-print') {
           window.print();
         } else if (act === 'close-modals') {
+          state.confirmAction = null;
           state.editFuncId = null;
           state.confirmDeleteFuncId = null;
           state.showInstallHelpModal = false;
