@@ -135,14 +135,11 @@
           if (favEl && icon192) favEl.setAttribute('href', icon192);
           if (appleEl && icon192) appleEl.setAttribute('href', icon192);
 
-          const startUrl = window.location.href;
-          const isAdm = new URLSearchParams(window.location.search).get('admin') === '1';
+          const startUrl = window.location.origin + window.location.pathname;
 
           const manifestObj = {
-            name: isAdm
-              ? 'Casa dos Purificadores • Admin'
-              : 'Casa dos Purificadores • App Loja',
-            short_name: isAdm ? 'Admin Loja' : 'Purificadores',
+            name: 'Casa dos Purificadores',
+            short_name: 'Purificadores',
             description: 'Sistema de Gestão, Balcão, Oficina e Serviços Externos',
             start_url: startUrl,
             scope: window.location.origin + '/',
@@ -540,12 +537,6 @@
         return base + sep + 'u=' + encodeURIComponent(login || '');
       }
 
-      function getAdminLoginUrl() {
-        const base = getAppBaseUrl();
-        const sep = base.includes('?') ? '&' : '?';
-        return base + sep + 'admin=1';
-      }
-
       function loadDb() {
         try {
           const raw = localStorage.getItem(STORAGE_KEY);
@@ -616,18 +607,13 @@
         }
       }
 
-      function getUrlRouteParams() {
+      function getPrefillUserFromUrl() {
         try {
           const params = new URLSearchParams(window.location.search);
           const u = params.get('u');
-          const adminParam = params.get('admin');
-          const isAdminRoute = adminParam === '1' || adminParam === 'true';
-          return {
-            user: u ? String(u).trim() : '',
-            isAdminRoute
-          };
+          return u ? String(u).trim() : '';
         } catch (err) {
-          return { user: '', isAdminRoute: false };
+          return '';
         }
       }
 
@@ -642,7 +628,7 @@
         }
       }
 
-      const routeParams = getUrlRouteParams();
+      const prefillUser = getPrefillUserFromUrl();
       const loadedDb = loadDb();
       const loadedSession = loadSession();
 
@@ -663,8 +649,7 @@
       const state = {
         db: loadedDb,
         sessao: validSession,
-        isAdminPortal: routeParams.isAdminRoute,
-        loginUsuarioInput: routeParams.user || '',
+        loginUsuarioInput: prefillUser || '',
         loginErro: '',
         deferredInstallPrompt: null,
         isAppInstalled: detectIsStandalone(),
@@ -815,22 +800,18 @@
         if (state.isAppInstalled || state.dismissInstallBanner) return '';
         const isPc = context === 'pc';
         const titulo = isPc
-          ? 'Instalar na Área de Trabalho (PC)'
-          : 'Instalar Aplicativo no Celular';
+          ? 'Instalar na Área de Trabalho'
+          : 'Instalar Aplicativo';
         const sub = isPc
           ? 'Cria um atalho direto na área de trabalho para abrir como programa'
-          : 'Adiciona o ícone na tela inicial do celular para acesso rápido';
+          : 'Adiciona o ícone na tela inicial do aparelho';
 
         if (context === 'login') {
           return (
             '<div class="bg-blue-50 border border-blue-200 rounded-2xl p-3 flex items-center justify-between gap-2.5">' +
             '<div class="min-w-0">' +
             '<div class="text-xs font-black text-[#1B75BC]">📲 Instalar Aplicativo</div>' +
-            '<div class="text-[11px] text-slate-600 leading-snug">' +
-            (state.isAdminPortal
-              ? 'Crie o atalho na Área de Trabalho ou tela inicial'
-              : 'Coloque o ícone na tela inicial do seu celular') +
-            '</div>' +
+            '<div class="text-[11px] text-slate-600 leading-snug">Crie o atalho na Área de Trabalho ou tela inicial</div>' +
             '</div>' +
             '<button type="button" data-action="trigger-install" class="shrink-0 bg-[#1B75BC] hover:bg-[#155d96] text-white font-black text-xs px-3.5 py-2 rounded-xl shadow-2xs cursor-pointer">Instalar</button>' +
             '</div>'
@@ -974,28 +955,21 @@
       }
 
       // ======================================================================
-      // TELA DE LOGIN ISOLADA (FUNCIONÁRIO POR PADRÃO | ADMIN APENAS EM ?admin=1)
+      // TELA DE LOGIN ÚNICA (IDENTIFICA AUTOMATICAMENTE ADMIN OU FUNCIONÁRIO)
       // ======================================================================
       function renderLogin() {
-        const isPc = state.isAdminPortal;
         const erroHtml = state.loginErro
           ? '<div class="bg-red-50 border border-red-200 text-red-700 text-xs font-bold px-3 py-2.5 rounded-xl">' +
             esc(state.loginErro) +
             '</div>'
           : '';
 
-        const subtitle = isPc
-          ? 'Acesso Restrito • Administrador'
-          : 'Acesso do Operador';
-
         return (
           '<div class="min-h-screen bg-slate-900 flex items-center justify-center p-4">' +
           '<div class="w-full max-w-sm bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200">' +
           '<div class="p-6 pb-4 bg-slate-50 border-b border-slate-200 flex flex-col items-center text-center">' +
           brandLogoHtml(false) +
-          '<p class="text-xs font-semibold text-slate-600 mt-3">' +
-          subtitle +
-          '</p>' +
+          '<p class="text-xs font-semibold text-slate-600 mt-3">Entre com seu login e senha</p>' +
           '</div>' +
           '<div class="p-6 space-y-4">' +
           renderInstallBanner('login') +
@@ -1003,9 +977,7 @@
           '<form id="form-login" class="space-y-3.5">' +
           '<div>' +
           '<label class="text-xs font-bold text-slate-700 block mb-1">Login *</label>' +
-          '<input id="input-login-user" name="login" type="text" required autocomplete="username" placeholder="' +
-          (isPc ? 'admin' : 'Digite seu login') +
-          '" value="' +
+          '<input id="input-login-user" name="login" type="text" required autocomplete="username" placeholder="Digite seu login" value="' +
           esc(state.loginUsuarioInput) +
           '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"/>' +
           '</div>' +
@@ -1013,11 +985,7 @@
           '<label class="text-xs font-bold text-slate-700 block mb-1">Senha *</label>' +
           '<input name="senha" type="password" required autocomplete="current-password" placeholder="••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"/>' +
           '</div>' +
-          '<button type="submit" class="w-full py-3.5 px-4 rounded-2xl text-xs font-black shadow cursor-pointer ' +
-          (isPc
-            ? 'bg-[#1B75BC] hover:bg-[#155d96] text-white'
-            : 'bg-[#84BD41] hover:bg-[#73a836] text-slate-950') +
-          '">Entrar</button>' +
+          '<button type="submit" class="w-full py-3.5 px-4 rounded-2xl text-xs font-black bg-[#1B75BC] hover:bg-[#155d96] text-white shadow cursor-pointer">Entrar</button>' +
           '</form>' +
           '</div>' +
           '</div>' +
@@ -2155,12 +2123,9 @@
             '<div class="flex flex-wrap items-center justify-between gap-2">' +
             '<div>' +
             '<h1 class="text-xl font-black text-slate-900">Equipe, Senhas e Links de Acesso</h1>' +
-            '<p class="text-xs text-slate-500">Crie contas com login/senha automáticos, veja as senhas atuais e envie o link exclusivo do funcionário</p>' +
+            '<p class="text-xs text-slate-500">Crie contas com login/senha automáticos, veja as senhas atuais e envie o link para o funcionário</p>' +
             '</div>' +
-            '<div class="flex flex-wrap gap-2">' +
-            '<button type="button" data-action="copy-admin-url" class="bg-blue-50 hover:bg-blue-100 text-[#1B75BC] border border-blue-200 text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer">Copiar Link do Admin</button>' +
             '<button type="button" data-action="open-pass-modal" class="bg-slate-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer">Alterar Minha Senha (Admin)</button>' +
-            '</div>' +
             '</div>' +
             '<form id="form-novo-func" class="bg-slate-50 p-4 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-2.5 items-end">' +
             '<div><label class="text-[11px] font-bold text-slate-700 block mb-1">Nome Completo *</label><input name="nome" type="text" required placeholder="Ex: Carlos Henrique" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div>' +
@@ -2300,7 +2265,7 @@
             '</div>' +
             '<div class="p-4 space-y-3 text-xs">' +
             '<div class="bg-slate-900 text-white rounded-xl p-3 space-y-1.5">' +
-            '<div class="flex justify-between"><span class="text-slate-400">Link Exclusivo do Funcionário:</span></div>' +
+            '<div class="flex justify-between"><span class="text-slate-400">Link de Acesso:</span></div>' +
             '<div class="font-mono text-[11px] text-sky-300 break-all">' +
             esc(inv.link) +
             '</div>' +
@@ -2799,42 +2764,41 @@
           const senhaDigitada = String(fd.get('senha') || '').trim();
           state.loginUsuarioInput = String(fd.get('login') || '').trim();
 
-          if (state.isAdminPortal) {
-            if (
-              loginDigitado === String(state.db.adminAuth.login || '').toLowerCase() &&
-              senhaDigitada === String(state.db.adminAuth.senha || '')
-            ) {
-              state.sessao = { role: 'admin', nome: state.db.adminAuth.nome };
-              state.loginErro = '';
-              state.pcTab = 'dashboard';
-              saveSession(state.sessao);
-              render();
-              notify('Bem-vindo ao Painel Administrador!');
-            } else {
-              state.loginErro = 'Login ou senha inválidos.';
-              render();
-            }
+          // 1) Verifica se é o login e senha do Administrador
+          if (
+            loginDigitado === String(state.db.adminAuth.login || '').toLowerCase() &&
+            senhaDigitada === String(state.db.adminAuth.senha || '')
+          ) {
+            state.sessao = { role: 'admin', nome: state.db.adminAuth.nome };
+            state.loginErro = '';
+            state.pcTab = 'dashboard';
+            saveSession(state.sessao);
+            render();
+            notify('Bem-vindo ao Painel Administrador!');
+            return;
+          }
+
+          // 2) Caso contrário, verifica se é um Funcionário cadastrado
+          const func = state.db.funcionarios.find(
+            (f) => String(f.login || '').toLowerCase() === loginDigitado
+          );
+
+          if (!func) {
+            state.loginErro = 'Login ou senha inválidos.';
+            render();
+          } else if (func.ativo === false) {
+            state.loginErro = 'Acesso desativado. Procure o responsável.';
+            render();
+          } else if (String(func.senha || '') !== senhaDigitada) {
+            state.loginErro = 'Login ou senha inválidos.';
+            render();
           } else {
-            const func = state.db.funcionarios.find(
-              (f) => String(f.login || '').toLowerCase() === loginDigitado
-            );
-            if (!func) {
-              state.loginErro = 'Login ou senha inválidos.';
-              render();
-            } else if (func.ativo === false) {
-              state.loginErro = 'Acesso desativado. Procure o responsável.';
-              render();
-            } else if (String(func.senha || '') !== senhaDigitada) {
-              state.loginErro = 'Login ou senha inválidos.';
-              render();
-            } else {
-              state.sessao = { role: 'funcionario', id: func.id, nome: func.nome };
-              state.loginErro = '';
-              state.mobileScreen = 'home';
-              saveSession(state.sessao);
-              render();
-              notify('Bem-vindo, ' + func.nome + '!');
-            }
+            state.sessao = { role: 'funcionario', id: func.id, nome: func.nome };
+            state.loginErro = '';
+            state.mobileScreen = 'home';
+            saveSession(state.sessao);
+            render();
+            notify('Bem-vindo, ' + func.nome + '!');
           }
         } else if (form.id === 'form-change-pass') {
           const nova = String(fd.get('novaSenha') || '').trim();
@@ -3094,25 +3058,15 @@
           state.dismissInstallBanner = true;
           render();
         } else if (act === 'logout') {
-          const wasAdmin = state.sessao && state.sessao.role === 'admin';
           state.sessao = null;
           state.carrinho = [];
           state.checkout = false;
           state.visitaPagamentoId = null;
-          state.isAdminPortal = Boolean(wasAdmin || routeParams.isAdminRoute);
           state.loginUsuarioInput = '';
           state.loginErro = '';
           saveSession(null);
           render();
           notify('Você saiu do sistema.');
-        } else if (act === 'copy-admin-url') {
-          const url = getAdminLoginUrl();
-          try {
-            if (navigator.clipboard) navigator.clipboard.writeText(url);
-          } catch (err) {
-            // Ignora bloqueio de clipboard
-          }
-          notify('Link do Administrador copiado!');
         } else if (act === 'open-pass-modal') {
           state.showPassModal = true;
           render();
