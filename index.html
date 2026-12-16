@@ -63,7 +63,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.16-v28';
+      const APP_BUILD_ID = '2026.12.16-v29';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -359,7 +359,10 @@
             itensVenda: Array.isArray(v.itensVenda) ? v.itensVenda : [],
             formaPagamentoPrevista: v.formaPagamentoPrevista || '',
             formaPagamentoTravada: Boolean(v.formaPagamentoTravada && v.formaPagamentoPrevista),
-            pagamentoVencimento: v.pagamentoVencimento || ''
+            pagamentoVencimento: v.pagamentoVencimento || '',
+            motivoNaoExecucao: v.motivoNaoExecucao || '',
+            naoExecutadoEm: v.naoExecutadoEm || null,
+            naoExecutadoPor: v.naoExecutadoPor || null
           })) : [],
           vendas: Array.isArray(p.vendas) ? p.vendas.map((v) => ({ ...v, clienteDoc: v.clienteDoc ? String(v.clienteDoc) : '', tipoPessoa: v.tipoPessoa || 'pf', boletoVencimento: v.boletoVencimento || '', boletoFone: v.boletoFone || '', boletoEndereco: v.boletoEndereco || '', desconto: Number(v.desconto || 0) || 0, subtotal: Number(v.subtotal || v.valorTotal || 0) || 0 })) : [],
           alertasAoVivo: Array.isArray(p.alertasAoVivo) ? p.alertasAoVivo : [],
@@ -390,7 +393,8 @@
         sessao: validSession, loginUsuarioInput: getPrefillUser() || '', loginErro: '',
         deferredInstallPrompt: null, isAppInstalled: detectStandalone(), dismissInstallBanner: false,
         showInstallHelpModal: false, showPassModal: false, inviteModal: null, editFuncId: null,
-        confirmDeleteFuncId: null, confirmAction: null, mobileScreen: 'home', categoriaVenda: 'refis',
+        confirmDeleteFuncId: null, confirmAction: null, naoExecutadoVisitaId: null, reagendarVisitaId: null,
+        mobileScreen: 'home', categoriaVenda: 'refis',
         carrinho: [], clienteVenda: '', clienteDocVenda: '', tipoPessoaVenda: 'pf',
         boletoVencimentoVenda: getDateOffsetStr(5), boletoFoneVenda: '', boletoEnderecoVenda: '',
         descontoVenda: '', checkout: false, metodoVenda: 'pix',
@@ -585,6 +589,11 @@
         const externoList = (state.db.visitas || []).map((v) => {
           const itensPrev = Array.isArray(v.itensVenda) ? v.itensVenda : [];
           const itensTxt = itensPrev.length ? ' [Itens: ' + itensPrev.map((i) => i.qtd + 'x ' + i.nome).join(', ') + ']' : '';
+          const statusTxt = v.pago
+            ? 'Concluído / Pago'
+            : (v.status === 'nao_executado'
+              ? 'Não Executado' + (v.motivoNaoExecucao ? ' (' + v.motivoNaoExecucao + ')' : '')
+              : (v.status || 'Agendado'));
           return {
             id: v.id,
             origem: 'externo',
@@ -593,13 +602,13 @@
             clienteNome: v.clienteNome || '-',
             clienteContato: v.clienteWhatsapp || '-',
             servicoDesc: (v.tipoServico || '') + itensTxt,
-            laudoOuObs: v.endereco || v.observacoes || '',
+            laudoOuObs: (v.motivoNaoExecucao ? 'Motivo não execução: ' + v.motivoNaoExecucao + ' • ' : '') + (v.endereco || v.observacoes || ''),
             responsavel: v.tecnicoResponsavel || '-',
-            concluidoPor: v.concluidoPor || '-',
-            statusLabel: v.pago ? 'Concluído / Pago' : (v.status || 'Agendado'),
+            concluidoPor: v.concluidoPor || v.naoExecutadoPor || '-',
+            statusLabel: statusTxt,
             valor: calcVisitaTotal(v),
             dataEntradaTexto: fmtAgendaDate(v.data, v.horario),
-            dataSaidaTexto: v.pagoEm ? fmtDate(v.pagoEm) : (v.pago ? 'Concluído' : 'Pendente na rua'),
+            dataSaidaTexto: v.pagoEm ? fmtDate(v.pagoEm) : (v.naoExecutadoEm ? 'Não executado em ' + fmtDate(v.naoExecutadoEm) : (v.pago ? 'Concluído' : 'Pendente na rua')),
             printAction: 'print-visita'
           };
         });
@@ -887,16 +896,20 @@
             ? state.db.visitas.map((v) => {
                 const itensPrev = Array.isArray(v.itensVenda) ? v.itensVenda : [];
                 const isTravado = Boolean(v.formaPagamentoTravada && v.formaPagamentoPrevista);
+                const isNaoExec = !v.pago && v.status === 'nao_executado';
                 const pgtoDefinidoHtml = isTravado
                   ? '<div class="bg-slate-900 text-white rounded-xl px-3 py-2 text-[11px] flex items-center justify-between gap-2"><span>🔒 Cobrança definida pelo Admin: <strong>' + esc(METODO_PAGAMENTO_LABEL[v.formaPagamentoPrevista] || v.formaPagamentoPrevista) + '</strong></span>' + (v.pagamentoVencimento ? '<span class="text-amber-300 font-bold">Venc: ' + esc(fmtDateOnly(v.pagamentoVencimento)) + '</span>' : '') + '</div>'
                   : '<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3 py-1.5 text-[11px] font-semibold">Pagamento em aberto: você escolhe a forma de cobrança no local</div>';
+                const naoExecBoxHtml = v.motivoNaoExecucao
+                  ? '<div class="' + (isNaoExec ? 'bg-red-50 border-red-300 text-red-900' : 'bg-amber-50 border-amber-200 text-amber-900') + ' border rounded-xl px-3 py-2 text-[11px]"><strong>' + (isNaoExec ? '⚠ Serviço Não Executado:' : 'Registro anterior de não execução:') + '</strong> ' + esc(v.motivoNaoExecucao) + '</div>'
+                  : '';
                 const itensResumo = itensPrev.length ? '<div class="bg-blue-50/70 border border-blue-100 rounded-xl p-2 space-y-0.5"><div class="text-[10px] font-black text-[#1B75BC] uppercase">Refis / Itens na OS:</div>' + itensPrev.map((it) => '<div class="text-[11px] font-semibold text-slate-700">' + it.qtd + 'x ' + esc(it.nome) + '</div>').join('') + '</div>' : '';
                 const navMenu = state.navMenuVisitaId === v.id ? '<div class="pt-1.5 border-t border-slate-200 grid grid-cols-3 gap-1.5"><button type="button" data-action="nav-go" data-app="maps" data-id="' + v.id + '" class="bg-blue-600 text-white font-bold text-[10px] py-2 rounded-lg cursor-pointer">Google Maps</button><button type="button" data-action="nav-go" data-app="waze" data-id="' + v.id + '" class="bg-sky-500 text-slate-950 font-extrabold text-[10px] py-2 rounded-lg cursor-pointer">Waze</button><button type="button" data-action="nav-copy" data-id="' + v.id + '" class="bg-slate-200 text-slate-800 font-bold text-[10px] py-2 rounded-lg cursor-pointer">Copiar</button></div>' : '';
                 const navFb = state.ultimoNav && state.ultimoNav.id === v.id ? '<div class="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-lg truncate">✓ ' + esc(state.ultimoNav.label) + '</div>' : '';
                 const acaoPago = v.pago
                   ? '<div class="bg-emerald-100 text-emerald-900 text-xs font-extrabold px-3 py-2 rounded-xl flex items-center justify-between"><span>✓ Concluído por ' + esc(v.concluidoPor || '-') + '</span><span class="bg-emerald-700 text-white px-2 py-0.5 rounded text-[10px]">' + esc(METODO_PAGAMENTO_LABEL[v.formaPagamento] || v.formaPagamento) + '</span></div>'
-                  : '<button type="button" data-action="open-pgto-ext" data-id="' + v.id + '" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black py-2.5 px-3 rounded-xl text-xs cursor-pointer">' + (isTravado ? 'Confirmar Execução (' + esc(METODO_PAGAMENTO_LABEL[v.formaPagamentoPrevista] || v.formaPagamentoPrevista) + ')' : 'Confirmar Venda / Receber na Rua') + '</button>';
-                return '<div class="bg-white p-3.5 rounded-2xl border ' + (v.pago ? 'border-emerald-300 bg-emerald-50/30' : 'border-slate-200') + ' space-y-2"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5"><span class="text-[11px] font-black text-white bg-slate-900 px-2 py-0.5 rounded">' + esc(v.numeroOs || 'OS-EXT') + '</span><span class="text-[11px] font-bold text-[#1B75BC] bg-blue-50 px-2 py-0.5 rounded">' + esc(v.horario) + ' • ' + esc(v.data) + '</span></div><span class="text-xs font-black text-slate-900">' + brl(calcVisitaTotal(v)) + '</span></div><div class="text-xs font-extrabold text-slate-900">' + esc(v.tipoServico) + '</div><div class="text-[11px] text-slate-600">' + esc(v.clienteNome) + ' • Técnico: <strong>' + esc(v.tecnicoResponsavel || '-') + '</strong></div>' + pgtoDefinidoHtml + (v.observacoes ? '<div class="text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg">' + esc(v.observacoes) + '</div>' : '') + itensResumo + '<div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2"><div class="flex items-start justify-between gap-2"><span class="text-[11px] text-slate-700 leading-snug">' + esc(v.endereco) + '</span><button type="button" data-action="toggle-nav" data-id="' + v.id + '" class="shrink-0 bg-[#1B75BC] text-white text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg cursor-pointer">Navegar</button></div>' + navMenu + navFb + '</div><button type="button" data-action="print-visita" data-id="' + v.id + '" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold py-2 px-3 rounded-xl text-[11px] cursor-pointer">Imprimir OS de Rua (' + esc(v.numeroOs || 'OS-EXT') + ')</button>' + acaoPago + '</div>';
+                  : '<div class="space-y-1.5"><button type="button" data-action="open-pgto-ext" data-id="' + v.id + '" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black py-2.5 px-3 rounded-xl text-xs cursor-pointer">' + (isTravado ? 'Confirmar Execução (' + esc(METODO_PAGAMENTO_LABEL[v.formaPagamentoPrevista] || v.formaPagamentoPrevista) + ')' : 'Confirmar Venda / Receber na Rua') + '</button><button type="button" data-action="open-nao-executado" data-id="' + v.id + '" class="w-full bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-extrabold py-2 px-3 rounded-xl text-xs cursor-pointer">Serviço Não Executado</button></div>';
+                return '<div class="bg-white p-3.5 rounded-2xl border ' + (v.pago ? 'border-emerald-300 bg-emerald-50/30' : (isNaoExec ? 'border-red-300 bg-red-50/20' : 'border-slate-200')) + ' space-y-2"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5"><span class="text-[11px] font-black text-white bg-slate-900 px-2 py-0.5 rounded">' + esc(v.numeroOs || 'OS-EXT') + '</span><span class="text-[11px] font-bold text-[#1B75BC] bg-blue-50 px-2 py-0.5 rounded">' + esc(v.horario) + ' • ' + esc(v.data) + '</span></div><span class="text-xs font-black text-slate-900">' + brl(calcVisitaTotal(v)) + '</span></div><div class="text-xs font-extrabold text-slate-900">' + esc(v.tipoServico) + '</div><div class="text-[11px] text-slate-600">' + esc(v.clienteNome) + ' • Técnico: <strong>' + esc(v.tecnicoResponsavel || '-') + '</strong></div>' + pgtoDefinidoHtml + naoExecBoxHtml + (v.observacoes ? '<div class="text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg">' + esc(v.observacoes) + '</div>' : '') + itensResumo + '<div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2"><div class="flex items-start justify-between gap-2"><span class="text-[11px] text-slate-700 leading-snug">' + esc(v.endereco) + '</span><button type="button" data-action="toggle-nav" data-id="' + v.id + '" class="shrink-0 bg-[#1B75BC] text-white text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg cursor-pointer">Navegar</button></div>' + navMenu + navFb + '</div><button type="button" data-action="print-visita" data-id="' + v.id + '" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold py-2 px-3 rounded-xl text-[11px] cursor-pointer">Imprimir OS de Rua (' + esc(v.numeroOs || 'OS-EXT') + ')</button>' + acaoPago + '</div>';
               }).join('')
             : '<div class="bg-white p-5 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">Nenhum serviço externo agendado no momento.</div>';
           bodyHtml = '<div class="space-y-3"><div><h2 class="text-base font-black text-slate-900">Serviços Externos (Rua)</h2><p class="text-[11px] text-slate-500">Estoque só dá baixa ao confirmar a venda/pagamento na rua</p></div>' + cardsVis + '</div>';
@@ -1006,7 +1019,7 @@
             '<div><h1 class="text-xl font-black text-slate-900">Calendário de Serviços Executados na Rua</h1><p class="text-xs text-slate-500">Clique em uma data no calendário para ver apenas as ordens de serviço externas executadas naquele dia</p></div>' +
             '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
             '<div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 space-y-3">' +
-            '<div class="flex items-center justify-between gap-2"><button type="button" data-action="cal-prev-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">‹</button><div class="text-xs font-black text-slate-900">' + esc(fmtMonthTitle(ym)) + '</div><div class="flex gap-1"><button type="button" data-action="cal-today" class="px-2 py-1.5 rounded-xl bg-blue-50 text-[#1B75BC] text-[10px] font-black cursor-pointer">Hoje</button><button type="button" data-action="cal-next-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">›</button></div></div>' +
+            '<div class="flex items-center justify-between gap-2"><button type="button" data-action="cal-prev-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">‹</button><div class="text-xs font-black text-slate-900">' + esc(fmtMonthTitle(ym)) + '</div><div class="flex gap-1"><button type="button" data-action="cal-today" class="px-2.5 py-1.5 rounded-xl bg-blue-50 text-[#1B75BC] text-[10px] font-black cursor-pointer">Hoje</button><button type="button" data-action="cal-next-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">›</button></div></div>' +
             '<div class="grid grid-cols-7 gap-1">' + weekHeaders + '</div>' +
             '<div class="grid grid-cols-7 gap-1">' + dayCells + '</div>' +
             '</div>' +
@@ -1035,14 +1048,20 @@
             ? state.db.visitas.map((v) => {
                 const itensPrev = Array.isArray(v.itensVenda) ? v.itensVenda : [];
                 const isTravado = Boolean(v.formaPagamentoTravada && v.formaPagamentoPrevista);
+                const isNaoExec = !v.pago && v.status === 'nao_executado';
                 const itensBadge = itensPrev.length ? '<div class="text-[11px] font-bold text-[#1B75BC] bg-blue-50 px-2.5 py-1 rounded-lg">Produtos na OS: ' + itensPrev.map((it) => it.qtd + 'x ' + esc(it.nome)).join(', ') + ' (' + (v.pago ? 'Baixa dada no estoque' : 'Aguarda confirmação na rua') + ')</div>' : '';
                 const pgtoBadge = isTravado
                   ? '<div class="text-[11px] font-extrabold text-slate-900 bg-slate-100 border border-slate-300 px-2.5 py-1 rounded-lg">🔒 Pagamento definido pelo Admin: <strong>' + esc(METODO_PAGAMENTO_LABEL[v.formaPagamentoPrevista] || v.formaPagamentoPrevista) + '</strong>' + (v.pagamentoVencimento ? ' • Venc: ' + esc(fmtDateOnly(v.pagamentoVencimento)) : '') + '</div>'
                   : '<div class="text-[11px] font-semibold text-slate-500 bg-slate-50 px-2.5 py-1 rounded-lg">Pagamento em aberto na rua (técnico escolhe no local)</div>';
+                const motivoNaoExecHtml = v.motivoNaoExecucao
+                  ? '<div class="' + (isNaoExec ? 'bg-red-50 border-red-300 text-red-900' : 'bg-amber-50 border-amber-200 text-amber-900') + ' border px-3 py-2 rounded-xl text-[11px]"><strong>' + (isNaoExec ? '⚠ Não executado:' : 'Último motivo de não execução:') + '</strong> ' + esc(v.motivoNaoExecucao) + (v.naoExecutadoPor ? ' • Por: <strong>' + esc(v.naoExecutadoPor) + '</strong>' : '') + '</div>'
+                  : '';
                 const statusHtml = v.pago
                   ? '<div class="text-xs font-black text-emerald-800 bg-emerald-100 px-3 py-2 rounded-xl flex justify-between"><span>✓ Concluído por ' + esc(v.concluidoPor || '-') + '</span><span>' + esc(METODO_PAGAMENTO_LABEL[v.formaPagamento] || v.formaPagamento) + '</span></div>'
-                  : '<div class="text-xs font-semibold text-amber-800 bg-amber-50 px-3 py-1.5 rounded-xl">Aguardando execução na rua (sem baixa de estoque ainda)</div>';
-                return '<div class="p-4 rounded-2xl border ' + (v.pago ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white') + ' space-y-2"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="text-xs font-black text-white bg-slate-900 px-2.5 py-0.5 rounded">' + esc(v.numeroOs || 'OS-EXT') + '</span><span class="text-xs font-extrabold text-[#1B75BC]">' + esc(v.data) + ' às ' + esc(v.horario) + '</span></div><span class="text-xs font-black text-slate-900">' + brl(calcVisitaTotal(v)) + '</span></div><div class="text-sm font-black text-slate-900">' + esc(v.tipoServico) + '</div><div class="text-xs text-slate-700">Cliente: <strong>' + esc(v.clienteNome) + '</strong> • ' + esc(v.clienteWhatsapp || '-') + '</div><div class="text-xs text-slate-600">' + esc(v.endereco) + ' • Técnico: <strong>' + esc(v.tecnicoResponsavel || '-') + '</strong></div>' + pgtoBadge + (v.observacoes ? '<div class="text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg">' + esc(v.observacoes) + '</div>' : '') + itensBadge + '<div class="flex items-center justify-between gap-2 pt-1"><button type="button" data-action="print-visita" data-id="' + v.id + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS Externa</button><button type="button" data-action="ask-del-visita" data-id="' + v.id + '" class="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">' + TRASH_SVG + '<span>Excluir</span></button></div>' + statusHtml + '</div>';
+                  : (isNaoExec
+                    ? '<div class="text-xs font-black text-red-800 bg-red-100 px-3 py-2 rounded-xl flex items-center justify-between gap-2"><span>⚠ Aguardando reagendamento</span><button type="button" data-action="open-reagendar" data-id="' + v.id + '" class="bg-[#1B75BC] hover:bg-[#155d96] text-white text-[11px] font-extrabold px-3 py-1.5 rounded-lg cursor-pointer">Reagendar</button></div>'
+                    : '<div class="text-xs font-semibold text-amber-800 bg-amber-50 px-3 py-1.5 rounded-xl flex items-center justify-between gap-2"><span>Aguardando execução na rua</span><button type="button" data-action="open-reagendar" data-id="' + v.id + '" class="bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-[10px] font-extrabold px-2.5 py-1 rounded-lg cursor-pointer">Remarcar</button></div>');
+                return '<div class="p-4 rounded-2xl border ' + (v.pago ? 'border-emerald-300 bg-emerald-50/40' : (isNaoExec ? 'border-red-300 bg-red-50/30' : 'border-slate-200 bg-white')) + ' space-y-2"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="text-xs font-black text-white bg-slate-900 px-2.5 py-0.5 rounded">' + esc(v.numeroOs || 'OS-EXT') + '</span><span class="text-xs font-extrabold text-[#1B75BC]">' + esc(v.data) + ' às ' + esc(v.horario) + '</span></div><span class="text-xs font-black text-slate-900">' + brl(calcVisitaTotal(v)) + '</span></div><div class="text-sm font-black text-slate-900">' + esc(v.tipoServico) + '</div><div class="text-xs text-slate-700">Cliente: <strong>' + esc(v.clienteNome) + '</strong> • ' + esc(v.clienteWhatsapp || '-') + '</div><div class="text-xs text-slate-600">' + esc(v.endereco) + ' • Técnico: <strong>' + esc(v.tecnicoResponsavel || '-') + '</strong></div>' + pgtoBadge + motivoNaoExecHtml + (v.observacoes ? '<div class="text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg">' + esc(v.observacoes) + '</div>' : '') + itensBadge + '<div class="flex items-center justify-between gap-2 pt-1"><button type="button" data-action="print-visita" data-id="' + v.id + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS Externa</button><button type="button" data-action="ask-del-visita" data-id="' + v.id + '" class="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">' + TRASH_SVG + '<span>Excluir</span></button></div>' + statusHtml + '</div>';
               }).join('')
             : '<p class="text-xs text-slate-400 py-4 md:col-span-2">Nenhuma visita externa agendada.</p>';
           content = '<div><h1 class="text-xl font-black text-slate-900">Agendamento de Visitas na Casa dos Clientes</h1><p class="text-xs text-slate-500">Defina o valor total do serviço e a forma de pagamento (se precisar bloquear a cobrança na rua) ou deixe em aberto para cobrar no local</p></div><form id="form-agendar-visita" class="bg-slate-50 p-4 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-2.5"><div class="md:col-span-2"><label class="text-[11px] font-bold text-slate-700 block mb-1">Nome do Cliente *</label><input name="clienteNome" type="text" required placeholder="Nome completo" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">WhatsApp *</label><input name="clienteWhatsapp" type="tel" required placeholder="(51) 99999-9999" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Técnico Responsável</label><select name="tecnicoResponsavel" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">' + techOpts + '</select></div><div class="md:col-span-2"><label class="text-[11px] font-bold text-slate-700 block mb-1">Endereço Completo *</label><input name="endereco" type="text" required placeholder="Rua, número, bairro, Porto Alegre - RS" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div class="md:col-span-2"><label class="text-[11px] font-bold text-slate-700 block mb-1">Serviço a ser executado na rua *</label><input name="tipoServico" type="text" required placeholder="Ex: Troca de refil + higienização na casa do cliente" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div class="md:col-span-2"><label class="text-[11px] font-bold text-slate-700 block mb-1">Forma de Pagamento (Admin)</label><select name="formaPagamentoPrevista" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold">' + pgtoPrevOpts + '</select></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Vencimento (se Boleto)</label><input name="pagamentoVencimento" type="date" value="' + esc(getDateOffsetStr(5)) + '" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Valor Total Estipulado (R$) *</label><input name="valorServico" type="number" step="0.01" required value="120" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-bold"/></div><div class="md:col-span-2"><label class="text-[11px] font-bold text-slate-700 block mb-1">Produto / Refil na OS (sem valor ao lado)</label><select name="produtoVendaId" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">' + prodVendaOpts + '</select></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Qtd. do Produto / Refil</label><input name="qtdVenda" type="number" min="1" value="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Data *</label><input name="data" type="date" required value="' + esc(getTodayDateStr()) + '" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Horário *</label><input name="horario" type="time" required value="14:30" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div class="md:col-span-2"><label class="text-[11px] font-bold text-slate-700 block mb-1">Observações / Peças</label><input name="observacoes" type="text" placeholder="Ex: Levar mangueira 1/4&quot;" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div class="md:col-span-4 flex justify-end"><button type="submit" class="bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black text-xs px-5 py-2.5 rounded-xl cursor-pointer">+ Gerar OS Externa e Agendar</button></div></form><div class="grid grid-cols-1 md:grid-cols-2 gap-4">' + cards + '</div>';
@@ -1107,6 +1126,36 @@
       function renderModals() {
         let html = '';
 
+        if (state.naoExecutadoVisitaId) {
+          const vis = state.db.visitas.find((v) => v.id === state.naoExecutadoVisitaId);
+          if (vis) {
+            html += modalShell(
+              'Serviço Não Executado — ' + (vis.numeroOs || 'OS-EXT'),
+              '<div class="text-slate-700">Cliente: <strong>' + esc(vis.clienteNome) + '</strong> • ' + esc(vis.tipoServico) + '</div><div><label class="font-bold text-slate-700 block mb-1">Especifique o motivo de não conseguir executar *</label><textarea name="motivo" rows="3" required placeholder="Ex: Cliente não estava em casa, faltou mangueira 1/4&quot;, portão fechado..." class="w-full p-2.5 rounded-xl border border-slate-300 text-xs bg-white"></textarea></div><div class="flex gap-2 pt-1"><button type="button" data-action="close-modals" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl cursor-pointer">Cancelar</button><button type="submit" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-black py-2.5 rounded-xl cursor-pointer">Enviar Alerta ao Admin</button></div>',
+              { formId: 'form-nao-executado', dataId: vis.id, headerCls: 'bg-red-600 text-white', closeCls: 'text-white', noPrint: true }
+            );
+          }
+        }
+
+        if (state.reagendarVisitaId) {
+          const vis = state.db.visitas.find((v) => v.id === state.reagendarVisitaId);
+          if (vis) {
+            const techOpts = state.db.funcionarios
+              .filter((f) => f.ativo !== false)
+              .map((f) => '<option value="' + esc(f.nome) + '"' + (f.nome === vis.tecnicoResponsavel ? ' selected' : '') + '>' + esc(f.nome) + '</option>')
+              .join('');
+            html += modalShell(
+              'Reagendar Visita — ' + (vis.numeroOs || 'OS-EXT'),
+              '<div class="text-slate-700">Cliente: <strong>' + esc(vis.clienteNome) + '</strong></div>' +
+              (vis.motivoNaoExecucao ? '<div class="bg-red-50 border border-red-200 text-red-800 rounded-xl p-2.5 text-[11px]"><strong>Motivo anterior:</strong> ' + esc(vis.motivoNaoExecucao) + '</div>' : '') +
+              '<div class="grid grid-cols-2 gap-2"><div><label class="font-bold text-slate-700 block mb-1">Nova Data *</label><input name="data" type="date" required value="' + esc(vis.data || getTodayDateStr()) + '" class="w-full p-2.5 rounded-xl border border-slate-300 bg-white"/></div><div><label class="font-bold text-slate-700 block mb-1">Novo Horário *</label><input name="horario" type="time" required value="' + esc(vis.horario || '14:00') + '" class="w-full p-2.5 rounded-xl border border-slate-300 bg-white"/></div></div>' +
+              '<div><label class="font-bold text-slate-700 block mb-1">Técnico Responsável</label><select name="tecnicoResponsavel" class="w-full p-2.5 rounded-xl border border-slate-300 bg-white">' + techOpts + '</select></div>' +
+              '<button type="submit" class="w-full bg-[#1B75BC] hover:bg-[#155d96] text-white font-black py-2.5 rounded-xl cursor-pointer">Salvar Novo Agendamento</button>',
+              { formId: 'form-reagendar-visita', dataId: vis.id, noPrint: true }
+            );
+          }
+        }
+
         if (state.confirmAction) {
           const ca = state.confirmAction;
           html += modalShell(ca.titulo, '<p class="text-slate-700 leading-relaxed">' + esc(ca.mensagem) + '</p><div class="flex gap-2 pt-1"><button type="button" data-action="close-modals" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl cursor-pointer">Cancelar</button><button type="button" data-action="exec-confirm" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-black py-2.5 rounded-xl cursor-pointer">' + esc(ca.botaoTexto || 'Sim, Apagar') + '</button></div>', { headerCls: 'border-b border-slate-200 text-red-700', noPrint: true });
@@ -1166,7 +1215,7 @@
             const docBody = '<div id="area-impressao-recibo" class="doc-meia-a4 p-3">' +
               docCabecalhoPdfHtml('OS EXTERNA (MEIA A4)', vis.numeroOs || 'OS-EXT', fmtAgendaDate(vis.data, vis.horario)) +
               '<div class="doc-box"><div class="doc-grid-2"><div><strong>CLIENTE:</strong> ' + esc(vis.clienteNome) + '</div><div><strong>FONE/WHATS:</strong> ' + esc(vis.clienteWhatsapp || '-') + '</div><div><strong>TÉCNICO:</strong> ' + esc(vis.tecnicoResponsavel || '-') + '</div><div><strong>PAGAMENTO:</strong> ' + esc(pgtoPrint) + (vis.pagamentoVencimento ? ' (Venc: ' + esc(fmtDateOnly(vis.pagamentoVencimento)) + ')' : '') + '</div><div><strong>CONCLUSÃO:</strong> ' + esc(vis.pagoEm ? fmtDate(vis.pagoEm) : (vis.pago ? 'Concluído' : 'Em aberto')) + '</div></div><div class="mt-1"><strong>ENDEREÇO:</strong> ' + esc(vis.endereco) + '</div></div>' +
-              '<div class="doc-box"><div><strong>SERVIÇO:</strong> ' + esc(vis.tipoServico) + '</div>' + (vis.observacoes ? '<div class="mt-1"><strong>OBS.:</strong> ' + esc(vis.observacoes) + '</div>' : '') + '</div>' +
+              '<div class="doc-box"><div><strong>SERVIÇO:</strong> ' + esc(vis.tipoServico) + '</div>' + (vis.motivoNaoExecucao ? '<div class="mt-1"><strong>NÃO EXECUTADO:</strong> ' + esc(vis.motivoNaoExecucao) + '</div>' : '') + (vis.observacoes ? '<div class="mt-1"><strong>OBS.:</strong> ' + esc(vis.observacoes) + '</div>' : '') + '</div>' +
               itensTable +
               '<div class="doc-box flex justify-between font-black text-xs"><span>VALOR TOTAL:</span><span>' + brl(calcVisitaTotal(vis)) + '</span></div>' +
               docAssinaturaHtml(vis.concluidoPor || vis.tecnicoResponsavel) +
@@ -1329,6 +1378,71 @@
             const func = getCurrentFuncionario();
             if (func) { func.senha = nova; addAudit('equipe', 'ALTEROU PRÓPRIA SENHA', func.nome, 'Funcionário atualizou sua senha de acesso'); saveDb(); state.showPassModal = false; render(); notify('Sua senha foi alterada com sucesso!'); }
           }
+        } else if (form.id === 'form-nao-executado') {
+          const id = form.dataset.id;
+          const motivo = String(fd.get('motivo') || '').trim();
+          if (!motivo) { notify('Especifique o motivo de não conseguir executar o serviço.'); return; }
+          const vis = state.db.visitas.find((v) => v.id === id);
+          if (!vis) return;
+          const operador = getOperadorNome();
+          const nowIso = new Date().toISOString();
+          state.db.visitas = state.db.visitas.map((v) =>
+            v.id === id
+              ? {
+                  ...v,
+                  pago: false,
+                  status: 'nao_executado',
+                  motivoNaoExecucao: motivo,
+                  naoExecutadoEm: nowIso,
+                  naoExecutadoPor: operador
+                }
+              : v
+          );
+          addAudit(
+            'externo',
+            'SERVIÇO NÃO EXECUTADO',
+            operador,
+            (vis.numeroOs || 'OS-EXT') + ' • ' + vis.clienteNome + ' • Motivo: ' + motivo
+          );
+          pushPcAlert(
+            'Não Executado (' + (vis.numeroOs || 'OS-EXT') + ') • ' + vis.clienteNome,
+            'Motivo: ' + motivo + ' • Técnico: ' + operador,
+            'REAGENDAR'
+          );
+          state.naoExecutadoVisitaId = null;
+          saveDb();
+          render();
+          notify('Alerta enviado ao administrador para reagendamento!');
+        } else if (form.id === 'form-reagendar-visita') {
+          const id = form.dataset.id;
+          const novaData = String(fd.get('data') || '').trim();
+          const novoHorario = String(fd.get('horario') || '').trim();
+          const novoTecnico = String(fd.get('tecnicoResponsavel') || '').trim();
+          if (!novaData || !novoHorario) return;
+          const vis = state.db.visitas.find((v) => v.id === id);
+          if (!vis) return;
+          state.db.visitas = state.db.visitas.map((v) =>
+            v.id === id
+              ? {
+                  ...v,
+                  data: novaData,
+                  horario: novoHorario,
+                  tecnicoResponsavel: novoTecnico || v.tecnicoResponsavel,
+                  status: 'agendado',
+                  pago: false
+                }
+              : v
+          );
+          addAudit(
+            'externo',
+            'REAGENDADA VISITA',
+            'Administrador',
+            (vis.numeroOs || 'OS-EXT') + ' • ' + vis.clienteNome + ' remarcada para ' + novaData + ' às ' + novoHorario + (novoTecnico ? ' (' + novoTecnico + ')' : '')
+          );
+          state.reagendarVisitaId = null;
+          saveDb();
+          render();
+          notify('Visita reagendada com sucesso!');
         } else if (form.id === 'form-nova-os') {
           const operador = getOperadorNome(); const clienteNome = String(fd.get('clienteNome') || '').trim(); const clienteWhatsapp = String(fd.get('clienteWhatsapp') || '').replace(/\D/g, ''); const modelo = String(fd.get('modelo') || '').trim(); const defeito = String(fd.get('defeito') || '').trim();
           if (!clienteNome || !modelo || !defeito) return;
@@ -1357,7 +1471,7 @@
           const itensVenda = [];
           if (produtoVendaId) { const prodSel = state.db.produtos.find((p) => p.id === produtoVendaId); if (prodSel) itensVenda.push({ produtoId: prodSel.id, nome: prodSel.nome, categoria: prodSel.categoria, qtd: qtdVenda, unitario: prodSel.precoVenda }); }
           const numeroOs = nextSequentialCode(state.db.visitas, 'numeroOs', 'OS-EXT-', 201, 4);
-          state.db.visitas.unshift({ id: 'vis-' + Date.now(), numeroOs, clienteNome, clienteWhatsapp, tipoServico, valorServico, itensVenda, data, horario, endereco, tecnicoResponsavel: tecnico, observacoes: obs, formaPagamentoPrevista: pgtoPrev, formaPagamentoTravada: Boolean(pgtoPrev), pagamentoVencimento: pgtoVenc, status: 'agendado', pago: false, formaPagamento: null, pagoEm: null, concluidoPor: null });
+          state.db.visitas.unshift({ id: 'vis-' + Date.now(), numeroOs, clienteNome, clienteWhatsapp, tipoServico, valorServico, itensVenda, data, horario, endereco, tecnicoResponsavel: tecnico, observacoes: obs, formaPagamentoPrevista: pgtoPrev, formaPagamentoTravada: Boolean(pgtoPrev), pagamentoVencimento: pgtoVenc, motivoNaoExecucao: '', naoExecutadoEm: null, naoExecutadoPor: null, status: 'agendado', pago: false, formaPagamento: null, pagoEm: null, concluidoPor: null });
           const pgtoAudit = pgtoPrev ? ' • Pgto Admin: ' + (METODO_PAGAMENTO_LABEL[pgtoPrev] || pgtoPrev.toUpperCase()) + (pgtoVenc ? ' (Venc: ' + fmtDateOnly(pgtoVenc) + ')' : '') : '';
           addAudit('externo', 'AGENDOU VISITA', 'Administrador', numeroOs + ' • ' + clienteNome + ' • ' + tipoServico + (itensVenda.length ? ' • Itens: ' + itensVenda.map((i) => i.qtd + 'x ' + i.nome).join(', ') : '') + pgtoAudit + ' (' + data + ' ' + horario + ')');
           saveDb(); render(); notify(numeroOs + ' agendada para ' + tecnico + '!');
@@ -1382,7 +1496,13 @@
         const act = el.getAttribute('data-action'); const id = el.getAttribute('data-id');
 
         if (act === 'sync-now') syncFromCloud(true);
-        else if (act === 'select-cal-day') {
+        else if (act === 'open-nao-executado') {
+          state.naoExecutadoVisitaId = id;
+          render();
+        } else if (act === 'open-reagendar') {
+          state.reagendarVisitaId = id;
+          render();
+        } else if (act === 'select-cal-day') {
           const dt = el.getAttribute('data-date');
           if (dt) { state.calSelectedDate = dt; state.calMonthYm = dt.slice(0, 7); render(); }
         } else if (act === 'cal-prev-month') {
@@ -1416,7 +1536,7 @@
               state.db.vendas = [];
               state.db.alertasAoVivo = [];
               state.db.auditoria = [];
-              state.db.visitas = state.db.visitas.map((v) => ({ ...v, pago: false, formaPagamento: null, pagoEm: null, concluidoPor: null, status: v.status === 'concluido' ? 'agendado' : v.status }));
+              state.db.visitas = state.db.visitas.map((v) => ({ ...v, pago: false, formaPagamento: null, pagoEm: null, concluidoPor: null, motivoNaoExecucao: '', naoExecutadoEm: null, naoExecutadoPor: null, status: v.status === 'concluido' || v.status === 'nao_executado' ? 'agendado' : v.status }));
               saveDb();
               notify('Caixa zerado com sucesso!');
             } else if (ca.type === 'clear-audit') { state.db.auditoria = ca.filtro === 'todos' ? [] : state.db.auditoria.filter((a) => a.tipo !== ca.filtro); saveDb(); notify('Histórico limpo com sucesso!'); }
@@ -1597,7 +1717,8 @@
         else if (act === 'copy-whats') { if (state.whatsModal) copyTextSafe(state.whatsModal.texto, 'Texto copiado!'); }
         else if (act === 'window-print') window.print();
         else if (act === 'close-modals') {
-          state.confirmAction = null; state.editFuncId = null; state.confirmDeleteFuncId = null;
+          state.confirmAction = null; state.naoExecutadoVisitaId = null; state.reagendarVisitaId = null;
+          state.editFuncId = null; state.confirmDeleteFuncId = null;
           state.showInstallHelpModal = false; state.inviteModal = null; state.showPassModal = false;
           state.reciboOsId = null; state.reciboVendaId = null; state.reciboVisitaId = null;
           state.editProdutoId = null; state.editProdutoImagem = ''; state.confirmDeleteProdId = null;
