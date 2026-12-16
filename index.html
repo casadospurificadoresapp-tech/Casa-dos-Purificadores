@@ -77,7 +77,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.16-v13';
+      const APP_BUILD_ID = '2026.12.16-v14';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -324,6 +324,11 @@
           login: 'admin',
           senha: '1234',
           nome: 'Administrador'
+        },
+        pixConfig: {
+          chaveAleatoria: '',
+          recebedor: 'CASA DOS PURIFICADORES',
+          cidade: 'PORTO ALEGRE'
         },
         funcionarios: [
           {
@@ -651,7 +656,6 @@
         let candidate = base;
         let counter = 2;
         while (
-          candidate === 'admin' ||
           listaFunc.some(
             (f) => f.id !== ignoreId && String(f.login || '').toLowerCase() === candidate
           )
@@ -678,6 +682,63 @@
         const base = getAppBaseUrl();
         const sep = base.includes('?') ? '&' : '?';
         return base + sep + 'u=' + encodeURIComponent(login || '');
+      }
+
+      function getPixKey() {
+        const cfg = state.db && state.db.pixConfig;
+        return cfg && cfg.chaveAleatoria ? String(cfg.chaveAleatoria).trim() : '';
+      }
+
+      function buildPixCopiaECola(valorStr) {
+        const chave = getPixKey();
+        const cleanVal = String(valorStr || '0.00').replace(',', '.');
+        const numVal = Number(cleanVal);
+        const formattedVal = Number.isFinite(numVal) && numVal > 0 ? numVal.toFixed(2) : '';
+        const lenStr = String(formattedVal.length).padStart(2, '0');
+        const chaveParaPayload = chave || 'casadospurificadores@pix.com.br';
+        const valField = formattedVal ? '54' + lenStr + formattedVal : '';
+        return (
+          '00020126580014BR.GOV.BCB.PIX0136' +
+          chaveParaPayload +
+          valField +
+          '5802BR'
+        );
+      }
+
+      function renderPixPaymentBox(valorStr, contextLabel) {
+        const chave = getPixKey();
+        const numVal = Number(valorStr || 0);
+        const formattedVal = Number.isFinite(numVal) && numVal > 0 ? numVal.toFixed(2) : '0.00';
+
+        if (!chave) {
+          return (
+            '<div class="bg-amber-50 p-3.5 rounded-2xl border border-amber-300 text-left space-y-1">' +
+            '<div class="text-xs font-black text-amber-900">Chave PIX não configurada</div>' +
+            '<div class="text-[11px] text-amber-800 leading-snug">O administrador pode colar a chave PIX aleatória na aba <strong>Configurações (Admin & PIX)</strong> do painel PC.</div>' +
+            '</div>'
+          );
+        }
+
+        return (
+          '<div class="bg-white p-4 rounded-2xl border border-blue-200 text-center space-y-2.5">' +
+          '<div class="text-xs font-bold text-slate-800">PIX para Pagamento' +
+          (contextLabel ? ' (' + esc(contextLabel) + ')' : '') +
+          '</div>' +
+          '<div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-left space-y-1">' +
+          '<div class="text-[10px] font-bold uppercase text-slate-500">Chave PIX Aleatória da Loja</div>' +
+          '<div class="font-mono text-[11px] font-bold text-slate-900 break-all select-all">' +
+          esc(chave) +
+          '</div>' +
+          '</div>' +
+          pixQrSvg(chave + '-' + formattedVal) +
+          '<div class="grid grid-cols-2 gap-2">' +
+          '<button type="button" data-action="copy-pix-key" class="py-2 px-2.5 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-xl text-[11px] font-extrabold text-[#1B75BC] cursor-pointer">Copiar Chave PIX</button>' +
+          '<button type="button" data-action="copy-pix" data-valor="' +
+          formattedVal +
+          '" class="py-2 px-2.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-[11px] font-bold text-slate-800 cursor-pointer">Copiar PIX + Valor</button>' +
+          '</div>' +
+          '</div>'
+        );
       }
 
       function gearIconHtml() {
@@ -718,16 +779,26 @@
             }))
           : cloneData(INITIAL_DB.visitas);
 
+        const pixNorm =
+          p.pixConfig && typeof p.pixConfig === 'object'
+            ? {
+                chaveAleatoria: String(p.pixConfig.chaveAleatoria || '').trim(),
+                recebedor: String(p.pixConfig.recebedor || 'CASA DOS PURIFICADORES').trim(),
+                cidade: String(p.pixConfig.cidade || 'PORTO ALEGRE').trim()
+              }
+            : cloneData(INITIAL_DB.pixConfig);
+
         return {
           lastModified: p.lastModified || INITIAL_DB.lastModified,
           adminAuth:
             p.adminAuth && p.adminAuth.login
               ? {
-                  login: String(p.adminAuth.login),
-                  senha: String(p.adminAuth.senha || '1234'),
-                  nome: String(p.adminAuth.nome || 'Administrador')
+                  login: String(p.adminAuth.login).trim(),
+                  senha: String(p.adminAuth.senha || '1234').trim(),
+                  nome: String(p.adminAuth.nome || 'Administrador').trim()
                 }
               : cloneData(INITIAL_DB.adminAuth),
+          pixConfig: pixNorm,
           funcionarios: funcs,
           produtos: Array.isArray(p.produtos) ? p.produtos : cloneData(INITIAL_DB.produtos),
           ordensServico: Array.isArray(p.ordensServico)
@@ -1604,13 +1675,7 @@
 
           const pixBox =
             state.metodoVenda === 'pix'
-              ? '<div class="bg-white p-4 rounded-2xl border border-blue-200 text-center space-y-2">' +
-                '<div class="text-xs font-bold text-slate-800">QR Code PIX para Pagamento</div>' +
-                pixQrSvg('BALCAO-' + totalCar.toFixed(2)) +
-                '<button type="button" data-action="copy-pix" data-valor="' +
-                totalCar.toFixed(2) +
-                '" class="w-full py-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold text-slate-800 cursor-pointer">Copiar PIX Copia e Cola</button>' +
-                '</div>'
+              ? renderPixPaymentBox(totalCar.toFixed(2), 'Balcão')
               : '';
 
           bodyHtml =
@@ -1986,13 +2051,7 @@
 
             const pixExt =
               state.metodoExterno === 'pix'
-                ? '<div class="bg-white p-4 rounded-2xl border border-blue-200 text-center space-y-2">' +
-                  '<div class="text-xs font-bold text-slate-800">PIX para Pagamento Externo</div>' +
-                  pixQrSvg('EXT-' + vis.id + '-' + totalFinal.toFixed(2)) +
-                  '<button type="button" data-action="copy-pix" data-valor="' +
-                  totalFinal.toFixed(2) +
-                  '" class="w-full py-2 bg-slate-100 rounded-xl text-xs font-bold text-slate-800 cursor-pointer">Copiar Pix Copia e Cola</button>' +
-                  '</div>'
+                ? renderPixPaymentBox(totalFinal.toFixed(2), vis.numeroOs || 'Serviço Externo')
                 : '';
 
             bodyHtml =
@@ -2106,7 +2165,8 @@
           { id: 'visitas', label: 'Agendar Visitas (' + state.db.visitas.length + ')' },
           { id: 'oficina', label: 'Oficina & OS (' + state.db.ordensServico.length + ')' },
           { id: 'funcionarios', label: 'Funcionários & Senhas (' + state.db.funcionarios.length + ')' },
-          { id: 'auditoria', label: 'Auditoria / Quem Fez' }
+          { id: 'auditoria', label: 'Auditoria / Quem Fez' },
+          { id: 'configuracoes', label: 'Configurações (Admin & PIX)' }
         ]
           .map(
             (t) =>
@@ -2715,7 +2775,7 @@
             '<h1 class="text-xl font-black text-slate-900">Equipe, Senhas e Links de Acesso</h1>' +
             '<p class="text-xs text-slate-500">Crie contas com login/senha automáticos ou clique na engrenagem ao lado do nome para editar ou excluir</p>' +
             '</div>' +
-            '<button type="button" data-action="open-pass-modal" class="bg-slate-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer">Alterar Minha Senha (Admin)</button>' +
+            '<button type="button" data-action="go-pc" data-tab="configuracoes" class="bg-slate-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer">Configurar Login/Senha Admin</button>' +
             '</div>' +
             '<form id="form-novo-func" class="bg-slate-50 p-4 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-2.5 items-end">' +
             '<div><label class="text-[11px] font-bold text-slate-700 block mb-1">Nome Completo *</label><input name="nome" type="text" required placeholder="Ex: Carlos Henrique" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div>' +
@@ -2808,6 +2868,70 @@
             rowsAud +
             '</tbody>' +
             '</table>' +
+            '</div>';
+        } else if (state.pcTab === 'configuracoes') {
+          const pixCfg = state.db.pixConfig || { chaveAleatoria: '', recebedor: '', cidade: '' };
+          const admCfg = state.db.adminAuth || { login: 'admin', senha: '1234', nome: 'Administrador' };
+
+          content =
+            '<div>' +
+            '<h1 class="text-xl font-black text-slate-900">Configurações do Administrador & Chave PIX</h1>' +
+            '<p class="text-xs text-slate-500">Gerencie o login/senha de acesso do administrador e a chave PIX aleatória exibida no pagamento dos funcionários</p>' +
+            '</div>' +
+            '<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">' +
+            '<form id="form-admin-credentials" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3.5">' +
+            '<div class="flex items-center justify-between">' +
+            '<h2 class="text-sm font-black text-slate-900">Acesso do Administrador</h2>' +
+            '<span class="text-[10px] font-black bg-slate-200 text-slate-700 px-2.5 py-0.5 rounded-full">ADMIN</span>' +
+            '</div>' +
+            '<div>' +
+            '<label class="text-xs font-bold text-slate-700 block mb-1">Nome de Exibição *</label>' +
+            '<input name="adminNome" type="text" required value="' +
+            esc(admCfg.nome) +
+            '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"/>' +
+            '</div>' +
+            '<div>' +
+            '<label class="text-xs font-bold text-slate-700 block mb-1">Login do Administrador *</label>' +
+            '<input name="adminLogin" type="text" required value="' +
+            esc(admCfg.login) +
+            '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/>' +
+            '</div>' +
+            '<div>' +
+            '<label class="text-xs font-bold text-slate-700 block mb-1">Senha do Administrador *</label>' +
+            '<input name="adminSenha" type="text" required minlength="4" value="' +
+            esc(admCfg.senha) +
+            '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/>' +
+            '</div>' +
+            '<button type="submit" class="w-full bg-[#1B75BC] hover:bg-[#155d96] text-white font-black text-xs py-3 px-4 rounded-xl cursor-pointer">Salvar Login e Senha do Admin</button>' +
+            '</form>' +
+            '<form id="form-pix-config" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3.5">' +
+            '<div class="flex items-center justify-between">' +
+            '<h2 class="text-sm font-black text-slate-900">Chave PIX Aleatória para Clientes</h2>' +
+            '<span class="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">BALCÃO & RUA</span>' +
+            '</div>' +
+            '<p class="text-[11px] text-slate-600 leading-snug">Cole aqui a chave PIX aleatória da empresa. Quando um funcionário selecionar PIX no balcão ou no serviço externo, essa chave aparecerá para o cliente pagar.</p>' +
+            '<div>' +
+            '<label class="text-xs font-bold text-slate-700 block mb-1">Chave PIX Aleatória *</label>' +
+            '<input name="chaveAleatoria" type="text" required placeholder="Ex: 123e4567-e89b-12d3-a456-426614174000" value="' +
+            esc(pixCfg.chaveAleatoria) +
+            '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/>' +
+            '</div>' +
+            '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
+            '<div>' +
+            '<label class="text-xs font-bold text-slate-700 block mb-1">Nome do Recebedor</label>' +
+            '<input name="recebedor" type="text" value="' +
+            esc(pixCfg.recebedor) +
+            '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/>' +
+            '</div>' +
+            '<div>' +
+            '<label class="text-xs font-bold text-slate-700 block mb-1">Cidade</label>' +
+            '<input name="cidade" type="text" value="' +
+            esc(pixCfg.cidade) +
+            '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/>' +
+            '</div>' +
+            '</div>' +
+            '<button type="submit" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black text-xs py-3 px-4 rounded-xl cursor-pointer">Salvar Chave PIX Aleatória</button>' +
+            '</form>' +
             '</div>';
         }
 
@@ -3071,7 +3195,7 @@
         if (state.reciboVisitaId) {
           const vis = state.db.visitas.find((v) => v.id === state.reciboVisitaId);
           if (vis) {
-            const itensVis = Array.isArray(vis.itensVenda) ? v.itensVenda : [];
+            const itensVis = Array.isArray(vis.itensVenda) ? vis.itensVenda : [];
             const itensPrintHtml = itensVis.length
               ? '<div class="border-t border-b border-dashed border-slate-300 py-2 space-y-1">' +
                 '<div class="font-bold text-slate-700">Refis / Itens:</div>' +
@@ -3517,6 +3641,54 @@
             render();
             notify('Bem-vindo, ' + func.nome + '!');
           }
+        } else if (form.id === 'form-admin-credentials') {
+          const nome = String(fd.get('adminNome') || '').trim();
+          const login = String(fd.get('adminLogin') || '').trim();
+          const senha = String(fd.get('adminSenha') || '').trim();
+          if (!nome || !login || senha.length < 4) {
+            notify('Preencha nome, login e uma senha com pelo menos 4 caracteres.');
+            return;
+          }
+          if (
+            state.db.funcionarios.some(
+              (f) => String(f.login || '').toLowerCase() === login.toLowerCase()
+            )
+          ) {
+            notify('Esse login já está sendo usado por um funcionário.');
+            return;
+          }
+          state.db.adminAuth = { nome, login, senha };
+          if (state.sessao && state.sessao.role === 'admin') {
+            state.sessao = { role: 'admin', nome };
+            saveSession(state.sessao);
+          }
+          addAudit(
+            'equipe',
+            'ATUALIZOU ACESSO ADMIN',
+            nome,
+            'Login admin alterado para "' + login + '" e senha atualizada'
+          );
+          saveDb();
+          render();
+          notify('Login e senha do Administrador salvos!');
+        } else if (form.id === 'form-pix-config') {
+          const chaveAleatoria = String(fd.get('chaveAleatoria') || '').trim();
+          const recebedor = String(fd.get('recebedor') || 'CASA DOS PURIFICADORES').trim();
+          const cidade = String(fd.get('cidade') || 'PORTO ALEGRE').trim();
+          if (!chaveAleatoria) {
+            notify('Cole a chave PIX aleatória antes de salvar.');
+            return;
+          }
+          state.db.pixConfig = { chaveAleatoria, recebedor, cidade };
+          addAudit(
+            'config',
+            'ATUALIZOU CHAVE PIX',
+            getOperadorNome(),
+            'Chave PIX aleatória configurada para pagamentos de clientes'
+          );
+          saveDb();
+          render();
+          notify('Chave PIX aleatória salva com sucesso!');
         } else if (form.id === 'form-edit-func') {
           const id = form.dataset.id;
           const nome = String(fd.get('nome') || '').trim();
@@ -3948,8 +4120,13 @@
           state.confirmDeleteFuncId = null;
           render();
         } else if (act === 'open-pass-modal') {
-          state.showPassModal = true;
-          render();
+          if (state.sessao && state.sessao.role === 'admin') {
+            state.pcTab = 'configuracoes';
+            render();
+          } else {
+            state.showPassModal = true;
+            render();
+          }
         } else if (act === 'open-invite') {
           const f = state.db.funcionarios.find((item) => item.id === id);
           if (f) {
@@ -4341,14 +4518,16 @@
           );
           saveDb();
           render();
+        } else if (act === 'copy-pix-key') {
+          const chave = getPixKey();
+          if (!chave) return;
+          try {
+            if (navigator.clipboard) navigator.clipboard.writeText(chave);
+          } catch (err) {}
+          notify('Chave PIX aleatória copiada!');
         } else if (act === 'copy-pix') {
           const val = el.getAttribute('data-valor') || '0.00';
-          const lenStr = String(val.length).padStart(2, '0');
-          const code =
-            '00020126580014BR.GOV.BCB.PIX0136casadospurificadores@pix.com.br54' +
-            lenStr +
-            val +
-            '5802BR';
+          const code = buildPixCopiaECola(val);
           try {
             if (navigator.clipboard) navigator.clipboard.writeText(code);
           } catch (err) {}
