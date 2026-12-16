@@ -63,7 +63,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.16-v27';
+      const APP_BUILD_ID = '2026.12.16-v28';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -158,12 +158,35 @@
         if (!dataStr && !horaStr) return '-';
         return String(dataStr || '-') + (horaStr ? ' às ' + String(horaStr) : '');
       };
+      const toYmdFromAny = (val) => {
+        if (!val) return '';
+        if (/^\d{4}-\d{2}-\d{2}$/.test(String(val))) return String(val);
+        const d = new Date(val);
+        if (Number.isNaN(d.getTime())) return '';
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      };
       const getDateOffsetStr = (daysOffset) => {
         const now = new Date();
         now.setDate(now.getDate() + (daysOffset || 0));
         return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
       };
       const getTodayDateStr = () => getDateOffsetStr(0);
+      const getCurrentYmStr = () => getTodayDateStr().slice(0, 7);
+      const shiftYmStr = (ymStr, deltaMonths) => {
+        const parts = String(ymStr || getCurrentYmStr()).split('-');
+        const y = parseInt(parts[0], 10) || new Date().getFullYear();
+        const m = (parseInt(parts[1], 10) || (new Date().getMonth() + 1)) - 1 + deltaMonths;
+        const dt = new Date(y, m, 1);
+        return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0');
+      };
+      const fmtMonthTitle = (ymStr) => {
+        const parts = String(ymStr || getCurrentYmStr()).split('-');
+        const y = parseInt(parts[0], 10) || new Date().getFullYear();
+        const m = (parseInt(parts[1], 10) || (new Date().getMonth() + 1)) - 1;
+        const dt = new Date(y, m, 1);
+        const raw = dt.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+        return raw.charAt(0).toUpperCase() + raw.slice(1);
+      };
       const addBusinessDays = (days) => {
         const dt = new Date(); let count = 0;
         while (count < Math.max(1, days)) { dt.setDate(dt.getDate() + 1); if (dt.getDay() !== 0 && dt.getDay() !== 6) count++; }
@@ -373,7 +396,8 @@
         descontoVenda: '', checkout: false, metodoVenda: 'pix',
         categoriaOs: 'eletronico', fotosOs: [], novoProdutoImagem: '', editProdutoImagem: '', visitaPagamentoId: null,
         extItensDraft: [], extAddProdId: '', metodoExterno: 'pix', navMenuVisitaId: null, ultimoNav: null,
-        pcTab: 'dashboard', filtroCatPc: 'todos', buscaProdPc: '', buscaOsPc: '', buscaHistServPc: '', filtroTipoServPc: 'todos', filtroAuditPc: 'todos',
+        pcTab: 'dashboard', calMonthYm: getCurrentYmStr(), calSelectedDate: getTodayDateStr(),
+        filtroCatPc: 'todos', buscaProdPc: '', buscaOsPc: '', buscaHistServPc: '', filtroTipoServPc: 'todos', filtroAuditPc: 'todos',
         editProdutoId: null, confirmDeleteProdId: null, orcOsId: null, reciboOsId: null,
         reciboVendaId: null, reciboVisitaId: null, whatsModal: null, toast: ''
       };
@@ -513,6 +537,22 @@
       }
 
       const calcVisitaTotal = (visitaBase) => Number((visitaBase && visitaBase.valorServico) || 0) || 0;
+
+      function getServicosExternosExecutados() {
+        return (state.db.visitas || [])
+          .filter((v) => Boolean(v && (v.pago === true || v.status === 'concluido')))
+          .map((v) => {
+            const dataExecYmd = toYmdFromAny(v.pagoEm) || toYmdFromAny(v.data) || getTodayDateStr();
+            const horaExec = v.pagoEm
+              ? new Date(v.pagoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+              : (v.horario || '-');
+            return {
+              ...v,
+              dataExecYmd,
+              horaExec
+            };
+          });
+      }
 
       function calcPrazos(cat) {
         const filaOrc = state.db.ordensServico.filter((o) => o.status === 'aguardando_orcamento').length;
@@ -868,7 +908,7 @@
             const metodoAtivo = isTravado ? vis.formaPagamentoPrevista : state.metodoExterno;
             const prodOpts = state.db.produtos.map((p) => '<option value="' + esc(p.id) + '"' + (state.extAddProdId === p.id ? ' selected' : '') + '>' + esc((p.categoria === 'refis' ? '[Refil] ' : '') + p.nome + ' • Est: ' + p.estoqueAtual) + '</option>').join('');
             const draftRows = state.extItensDraft.length
-              ? state.extItensDraft.map((it) => '<div class="flex items-center justify-between gap-2 bg-slate-50 px-2.5 py-2 rounded-xl border border-slate-200 text-xs"><div class="font-bold text-slate-900 truncate">' + it.qtd + 'x ' + esc(it.nome) + '</div><div class="flex items-center gap-1.5 shrink-0"><button type="button" data-action="ext-item-dec" data-id="' + it.produtoId + '" class="w-6 h-6 rounded-lg bg-white border border-slate-300 font-black text-[#1B75BC] cursor-pointer">-</button><span class="font-black px-1">' + it.qtd + '</span><button type="button" data-action="ext-item-inc" data-id="' + it.produtoId + '" class="w-6 h-6 rounded-lg bg-white border border-slate-300 font-black text-[#1B75BC] cursor-pointer">+</button><button type="button" data-action="ext-item-rm" data-id="' + it.produtoId + '" class="text-red-600 font-bold px-1.5 cursor-pointer">✕</button></div></div>').join('')
+              ? state.extItensDraft.map((it) => '<div class="flex items-center justify-between gap-2 bg-slate-50 px-2.5 py-2 rounded-xl border border-slate-200 text-xs"><div class="min-w-0"><div class="font-bold text-slate-900 truncate">' + it.qtd + 'x ' + esc(it.nome) + '</div><div class="text-[10px] text-slate-500">' + brl(it.unitario) + ' un.</div></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" data-action="ext-item-dec" data-id="' + it.produtoId + '" class="w-6 h-6 rounded-lg bg-white border border-slate-300 font-black text-[#1B75BC] cursor-pointer">-</button><span class="font-black px-1">' + it.qtd + '</span><button type="button" data-action="ext-item-inc" data-id="' + it.produtoId + '" class="w-6 h-6 rounded-lg bg-white border border-slate-300 font-black text-[#1B75BC] cursor-pointer">+</button><button type="button" data-action="ext-item-rm" data-id="' + it.produtoId + '" class="text-red-600 font-bold px-1.5 cursor-pointer">✕</button></div></div>').join('')
               : '<div class="text-[11px] text-slate-400 py-1">Nenhum refil ou produto adicionado para baixa.</div>';
 
             const secaoCobrancaHtml = isTravado
@@ -893,11 +933,13 @@
 
       function renderPc() {
         const todosServicos = getTodosServicosHistorico();
+        const executadosRua = getServicosExternosExecutados();
         const tabs = [
           ['dashboard', 'Painel & Alertas'],
           ['produtos', 'Produtos & Preços (' + state.db.produtos.length + ')'],
           ['visitas', 'Agendar Visitas (' + state.db.visitas.length + ')'],
           ['oficina', 'Oficina & OS (' + state.db.ordensServico.length + ')'],
+          ['calendario_rua', 'Calendário de Rua (' + executadosRua.length + ')'],
           ['historico_servicos', 'Histórico de Serviços (' + todosServicos.length + ')'],
           ['funcionarios', 'Funcionários & Senhas (' + state.db.funcionarios.length + ')'],
           ['auditoria', 'Auditoria / Quem Fez'],
@@ -907,7 +949,7 @@
         let content = '';
         if (state.pcTab === 'dashboard') {
           const totalBalcao = state.db.vendas.reduce((a, v) => a + v.valorTotal, 0);
-          const totalExt = state.db.visitas.filter((v) => v.pago).reduce((a, v) => a + calcVisitaTotal(v), 0);
+          const totalExt = executadosRua.reduce((a, v) => a + calcVisitaTotal(v), 0);
           const abertasOs = state.db.ordensServico.filter((o) => o.status !== 'entregue').length;
           const criticos = state.db.produtos.filter((p) => p.estoqueAtual <= p.estoqueMinimo);
           const feed = state.db.alertasAoVivo.length
@@ -917,6 +959,62 @@
             ? criticos.map((p) => '<div class="p-3 rounded-xl border border-red-200 bg-red-50/70 flex items-center justify-between"><div><div class="text-xs font-extrabold text-slate-900">' + esc(p.nome) + '</div><div class="text-[11px] text-slate-600">Mínimo: ' + p.estoqueMinimo + ' un.</div></div><span class="text-xs font-black bg-red-600 text-white px-2.5 py-1 rounded-lg">' + p.estoqueAtual + ' un.</span></div>').join('')
             : '<p class="text-xs text-slate-500">Todos os itens estão acima do estoque mínimo.</p>';
           content = '<div><h1 class="text-xl font-black text-slate-900">Painel do Administrador</h1><p class="text-xs text-slate-500">' + esc(getCompanyName()) + ' • CNPJ ' + esc(getCompanyCnpj()) + '</p>' + cloudErrorDetailHtml() + '</div><div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"><div class="p-4 rounded-2xl border border-slate-200 bg-slate-50"><div class="text-xs font-semibold text-slate-500">Vendas Balcão</div><div class="text-2xl font-black text-slate-900 mt-1">' + brl(totalBalcao) + '</div></div><div class="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/60"><div class="text-xs font-bold text-emerald-800">Serviços Externos Pagos</div><div class="text-2xl font-black text-emerald-800 mt-1">' + brl(totalExt) + '</div></div><div class="p-4 rounded-2xl border border-slate-200 bg-slate-50"><div class="text-xs font-semibold text-slate-500">OS Abertas na Oficina</div><div class="text-2xl font-black text-[#1B75BC] mt-1">' + abertasOs + '</div></div><div class="p-4 rounded-2xl border border-red-200 bg-red-50/60"><div class="text-xs font-bold text-red-700">Estoque Crítico</div><div class="text-2xl font-black text-red-700 mt-1">' + criticos.length + '</div></div></div><div class="grid grid-cols-1 lg:grid-cols-2 gap-5"><div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2"><h2 class="font-extrabold text-sm text-slate-900">Alertas e Pagamentos ao Vivo</h2><span class="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">TEMPO REAL</span></div>' + (state.db.alertasAoVivo.length ? '<button type="button" data-action="ask-clear-alertas" class="text-[10px] font-extrabold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-2.5 py-1 rounded-lg cursor-pointer">Limpar Alertas</button>' : '') + '</div><div class="space-y-2 max-h-72 overflow-y-auto">' + feed + '</div></div><div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3"><h2 class="font-extrabold text-sm text-slate-900">Itens Abaixo do Mínimo</h2><div class="space-y-2">' + criticosHtml + '</div></div></div>';
+        } else if (state.pcTab === 'calendario_rua') {
+          const ym = state.calMonthYm || getCurrentYmStr();
+          const [ymY, ymM] = ym.split('-').map((n) => parseInt(n, 10));
+          const firstDayWeek = new Date(ymY, ymM - 1, 1).getDay();
+          const daysInMonth = new Date(ymY, ymM, 0).getDate();
+          const selDate = state.calSelectedDate || getTodayDateStr();
+
+          const countByDay = {};
+          executadosRua.forEach((v) => {
+            countByDay[v.dataExecYmd] = (countByDay[v.dataExecYmd] || 0) + 1;
+          });
+
+          const weekHeaders = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+            .map((d) => '<div class="text-center text-[10px] font-black uppercase text-slate-400 py-1">' + d + '</div>')
+            .join('');
+
+          let dayCells = '';
+          for (let b = 0; b < firstDayWeek; b++) {
+            dayCells += '<div class="h-12 rounded-xl bg-slate-50/50"></div>';
+          }
+          for (let day = 1; day <= daysInMonth; day++) {
+            const ymd = ym + '-' + String(day).padStart(2, '0');
+            const qtdDia = countByDay[ymd] || 0;
+            const isSel = ymd === selDate;
+            const cls = isSel
+              ? 'bg-[#1B75BC] text-white border-[#1B75BC] shadow'
+              : qtdDia > 0
+                ? 'bg-emerald-50 text-emerald-950 border-emerald-300 hover:bg-emerald-100'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50';
+            dayCells += '<button type="button" data-action="select-cal-day" data-date="' + ymd + '" class="h-12 rounded-xl border p-1.5 flex flex-col items-center justify-between transition cursor-pointer ' + cls + '"><span class="text-xs font-black leading-none">' + day + '</span>' + (qtdDia > 0 ? '<span class="text-[9px] font-black px-1.5 py-0.5 rounded-full leading-none ' + (isSel ? 'bg-white text-[#1B75BC]' : 'bg-emerald-600 text-white') + '">' + qtdDia + ' OS</span>' : '<span class="h-2"></span>') + '</button>';
+          }
+
+          const doDia = executadosRua.filter((v) => v.dataExecYmd === selDate);
+          const cardsDoDia = doDia.length
+            ? doDia.map((v) => {
+                const itensPrev = Array.isArray(v.itensVenda) ? v.itensVenda : [];
+                const itensListHtml = itensPrev.length
+                  ? '<div class="text-[11px] text-slate-700"><strong>Produtos / Refis:</strong> ' + itensPrev.map((it) => it.qtd + 'x ' + esc(it.nome)).join(', ') + '</div>'
+                  : '';
+                return '<div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="text-xs font-black text-white bg-slate-900 px-2.5 py-0.5 rounded">' + esc(v.numeroOs || 'OS-EXT') + '</span><span class="text-[11px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">Executado às ' + esc(v.horaExec) + '</span></div><span class="text-xs font-black text-slate-900">' + brl(calcVisitaTotal(v)) + '</span></div><div class="text-sm font-black text-slate-900">' + esc(v.clienteNome) + ' <span class="text-xs font-semibold text-slate-500">• ' + esc(v.clienteWhatsapp || '-') + '</span></div><div class="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-2.5"><strong>O que foi feito:</strong> ' + esc(v.tipoServico) + (v.observacoes ? '<div class="mt-1 text-[11px] text-slate-600"><strong>Obs.:</strong> ' + esc(v.observacoes) + '</div>' : '') + '</div>' + itensListHtml + '<div class="text-[11px] text-slate-600"><strong>Endereço:</strong> ' + esc(v.endereco) + '</div><div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600"><div>Executado por: <strong>' + esc(v.concluidoPor || v.tecnicoResponsavel || '-') + '</strong> • Pgto: <strong>' + esc(METODO_PAGAMENTO_LABEL[v.formaPagamento] || v.formaPagamento || '-') + '</strong></div><button type="button" data-action="print-visita" data-id="' + v.id + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS (Meia Folha)</button></div></div>';
+              }).join('')
+            : '<div class="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-400 font-semibold">Nenhum serviço externo executado em ' + esc(fmtDateOnly(selDate)) + '.</div>';
+
+          content =
+            '<div><h1 class="text-xl font-black text-slate-900">Calendário de Serviços Executados na Rua</h1><p class="text-xs text-slate-500">Clique em uma data no calendário para ver apenas as ordens de serviço externas executadas naquele dia</p></div>' +
+            '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
+            '<div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 space-y-3">' +
+            '<div class="flex items-center justify-between gap-2"><button type="button" data-action="cal-prev-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">‹</button><div class="text-xs font-black text-slate-900">' + esc(fmtMonthTitle(ym)) + '</div><div class="flex gap-1"><button type="button" data-action="cal-today" class="px-2 py-1.5 rounded-xl bg-blue-50 text-[#1B75BC] text-[10px] font-black cursor-pointer">Hoje</button><button type="button" data-action="cal-next-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">›</button></div></div>' +
+            '<div class="grid grid-cols-7 gap-1">' + weekHeaders + '</div>' +
+            '<div class="grid grid-cols-7 gap-1">' + dayCells + '</div>' +
+            '</div>' +
+            '<div class="lg:col-span-7 space-y-3">' +
+            '<div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5"><div class="text-xs font-black text-slate-900">Data selecionada: <span class="text-[#1B75BC]">' + esc(fmtDateOnly(selDate)) + '</span></div><span class="text-[11px] font-bold text-slate-600">' + doDia.length + ' serviço(s) executado(s)</span></div>' +
+            '<div class="space-y-3">' + cardsDoDia + '</div>' +
+            '</div>' +
+            '</div>';
         } else if (state.pcTab === 'produtos') {
           const catOpts = CATEGORIAS_VENDA.map((c) => '<option value="' + c.id + '">' + esc(c.label) + '</option>').join('');
           const filtroBtns = [{ id: 'todos', label: 'Todos' }].concat(CATEGORIAS_VENDA).map((c) => '<button type="button" data-action="filter-cat-pc" data-cat="' + c.id + '" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ' + (state.filtroCatPc === c.id ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700') + '">' + esc(c.label) + '</button>').join('');
@@ -985,7 +1083,7 @@
             const totalV = vendasF.reduce((a, b) => a + b.valorTotal, 0);
             const recF = state.db.ordensServico.filter((o) => o.recebidoPor === f.nome).length;
             const entF = state.db.ordensServico.filter((o) => o.entreguePor === f.nome).length;
-            const extF = state.db.visitas.filter((v) => v.concluidoPor === f.nome).length;
+            const extF = executadosRua.filter((v) => v.concluidoPor === f.nome).length;
             return '<div class="p-4 rounded-2xl border ' + (f.ativo !== false ? 'border-slate-200 bg-white' : 'border-slate-200 bg-slate-100 opacity-75') + ' space-y-2.5"><div class="flex items-start justify-between gap-2"><div class="min-w-0"><div class="flex items-center gap-1.5"><span class="text-sm font-black text-slate-900 truncate">' + esc(f.nome) + '</span><button type="button" data-action="edit-func" data-id="' + f.id + '" title="Editar nome, celular, senha ou excluir funcionário" class="p-1 rounded-lg text-slate-500 hover:text-[#1B75BC] hover:bg-blue-50 transition cursor-pointer shrink-0">' + GEAR_SVG + '</button></div><div class="text-xs text-slate-500">' + esc(f.cargo) + ' • ' + esc(f.celular || 'Sem celular') + '</div></div><span class="text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ' + (f.ativo !== false ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-300 text-slate-700') + '">' + (f.ativo !== false ? 'ATIVO' : 'INATIVO') + '</span></div><div class="bg-slate-900 text-white rounded-xl p-2.5 space-y-1 text-xs"><div class="flex justify-between"><span class="text-slate-400">Login:</span><strong class="font-mono text-[#84BD41]">' + esc(f.login) + '</strong></div><div class="flex justify-between"><span class="text-slate-400">Senha atual:</span><strong class="font-mono text-amber-300">' + esc(f.senha) + '</strong></div></div><div class="grid grid-cols-4 gap-1.5 text-center bg-slate-50 p-2 rounded-xl text-[11px]"><div><div class="font-black text-[#1B75BC]">' + vendasF.length + '</div><div class="text-[10px] text-slate-500">Vendas</div></div><div><div class="font-black text-slate-900">' + recF + '</div><div class="text-[10px] text-slate-500">Recebeu OS</div></div><div><div class="font-black text-emerald-700">' + entF + '</div><div class="text-[10px] text-slate-500">Entregou OS</div></div><div><div class="font-black text-amber-700">' + extF + '</div><div class="text-[10px] text-slate-500">Externos</div></div></div><div class="text-xs font-bold text-slate-700">Volume vendido: <span class="text-emerald-700 font-black">' + brl(totalV) + '</span></div><div class="grid grid-cols-2 gap-1.5"><button type="button" data-action="open-invite" data-id="' + f.id + '" class="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold py-2 rounded-xl cursor-pointer">Link / WhatsApp</button><button type="button" data-action="edit-func" data-id="' + f.id + '" class="inline-flex items-center justify-center gap-1 bg-blue-50 hover:bg-blue-100 text-[#1B75BC] text-[11px] font-bold py-2 rounded-xl cursor-pointer">' + GEAR_SVG + '<span>Editar / Excluir</span></button></div><button type="button" data-action="toggle-func" data-id="' + f.id + '" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold py-1.5 rounded-xl cursor-pointer">' + (f.ativo !== false ? 'Desativar Acesso' : 'Reativar Acesso') + '</button></div>';
           }).join('');
           content = '<div class="flex flex-wrap items-center justify-between gap-2"><div><h1 class="text-xl font-black text-slate-900">Equipe, Senhas e Links de Acesso</h1><p class="text-xs text-slate-500">Crie contas com login/senha automáticos ou clique na engrenagem ao lado do nome para editar ou excluir</p></div><button type="button" data-action="go-pc" data-tab="configuracoes" class="bg-slate-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl cursor-pointer">Configurar Login/Senha Admin</button></div><form id="form-novo-func" class="bg-slate-50 p-4 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-2.5 items-end"><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Nome Completo *</label><input name="nome" type="text" required placeholder="Ex: Carlos Henrique" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Função / Cargo *</label><input name="cargo" type="text" required placeholder="Ex: Balcão / Técnico" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">WhatsApp / Celular</label><input name="celular" type="tel" placeholder="(51) 99999-9999" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><button type="submit" class="w-full bg-[#1B75BC] hover:bg-[#155d96] text-white font-extrabold text-xs py-2.5 px-3 rounded-xl cursor-pointer">+ Criar Conta e Gerar Link</button></div></form><div class="grid grid-cols-1 md:grid-cols-3 gap-4">' + cardsFunc + '</div>';
@@ -1284,7 +1382,20 @@
         const act = el.getAttribute('data-action'); const id = el.getAttribute('data-id');
 
         if (act === 'sync-now') syncFromCloud(true);
-        else if (act === 'ask-zerar-caixa') {
+        else if (act === 'select-cal-day') {
+          const dt = el.getAttribute('data-date');
+          if (dt) { state.calSelectedDate = dt; state.calMonthYm = dt.slice(0, 7); render(); }
+        } else if (act === 'cal-prev-month') {
+          state.calMonthYm = shiftYmStr(state.calMonthYm || getCurrentYmStr(), -1);
+          render();
+        } else if (act === 'cal-next-month') {
+          state.calMonthYm = shiftYmStr(state.calMonthYm || getCurrentYmStr(), 1);
+          render();
+        } else if (act === 'cal-today') {
+          state.calSelectedDate = getTodayDateStr();
+          state.calMonthYm = getCurrentYmStr();
+          render();
+        } else if (act === 'ask-zerar-caixa') {
           state.confirmAction = {
             type: 'zerar-caixa',
             titulo: 'Zerar Caixa e Recebimentos?',
@@ -1445,7 +1556,10 @@
           if (itensParaBaixa.length) state.db.produtos = state.db.produtos.map((p) => { const c = itensParaBaixa.find((x) => x.produtoId === p.id); return c ? { ...p, estoqueAtual: Math.max(0, p.estoqueAtual - c.qtd) } : p; });
           const totalFinal = calcVisitaTotal(vis);
           const mLabel = METODO_PAGAMENTO_LABEL[metodoFinal] || metodoFinal.toUpperCase();
-          state.db.visitas = state.db.visitas.map((v) => (v.id === id ? { ...v, pago: true, status: 'concluido', itensVenda: itensParaBaixa, formaPagamento: metodoFinal, pagoEm: new Date().toISOString(), concluidoPor: operador } : v));
+          const nowIso = new Date().toISOString();
+          state.db.visitas = state.db.visitas.map((v) => (v.id === id ? { ...v, pago: true, status: 'concluido', itensVenda: itensParaBaixa, formaPagamento: metodoFinal, pagoEm: nowIso, concluidoPor: operador } : v));
+          state.calSelectedDate = toYmdFromAny(nowIso) || getTodayDateStr();
+          state.calMonthYm = state.calSelectedDate.slice(0, 7);
           const itensTxt = itensParaBaixa.length ? ' • Itens baixados: ' + itensParaBaixa.map((i) => i.qtd + 'x ' + i.nome).join(', ') : ' • Sem itens de estoque';
           addAudit('externo', 'CONCLUIU EXTERNO', operador, (vis.numeroOs || 'OS-EXT') + ' • ' + vis.tipoServico + ' (' + vis.clienteNome + ') • ' + brl(totalFinal) + ' (' + mLabel + ')' + itensTxt);
           pushPcAlert('Serviço Externo Pago • ' + brl(totalFinal), (vis.numeroOs || 'OS-EXT') + ' • ' + vis.clienteNome + itensTxt + ' • Concluiu: ' + operador, mLabel);
