@@ -77,7 +77,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.16-v14';
+      const APP_BUILD_ID = '2026.12.16-v15';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -287,6 +287,7 @@
 
       const STORAGE_KEY = 'casa_purificadores_v7';
       const SESSION_KEY = 'casa_purificadores_sessao_v7';
+      const DEFAULT_CNPJ = '07.851.438/0001-22';
 
       const CATEGORIAS_VENDA = [
         { id: 'refis', label: 'Refis', desc: 'Elementos filtrantes e alcalinos' },
@@ -320,6 +321,10 @@
 
       const INITIAL_DB = {
         lastModified: '2026-12-15T00:00:00.000Z',
+        empresaConfig: {
+          nomeFantasia: 'CASA DOS PURIFICADORES',
+          cnpj: DEFAULT_CNPJ
+        },
         adminAuth: {
           login: 'admin',
           senha: '1234',
@@ -554,7 +559,7 @@
             id: 'al-1',
             hora: '2026-12-15T08:20:00',
             titulo: 'Venda Balcão (VND-0001) • R$ 135,00',
-            detalhe: '1x Refil Original Soft Everest 2 em 1 • Vendeu: Lucas Almeida',
+            detalhe: '1x Refil Original Soft Everest 2 em 1 • Vendeu: Lucas Almeida • CNPJ ' + DEFAULT_CNPJ,
             metodo: 'PIX'
           }
         ],
@@ -565,7 +570,7 @@
             tipo: 'venda',
             acao: 'VENDEU',
             responsavel: 'Lucas Almeida',
-            detalhe: 'VND-0001 • 1x Refil Original Soft Everest 2 em 1 • R$ 135,00 (PIX)'
+            detalhe: 'VND-0001 • 1x Refil Original Soft Everest 2 em 1 • R$ 135,00 (PIX) • CNPJ ' + DEFAULT_CNPJ
           },
           {
             id: 'aud-2',
@@ -573,7 +578,7 @@
             tipo: 'oficina',
             acao: 'RECEBEU APARELHO',
             responsavel: 'Ana Paula Costa',
-            detalhe: 'OS-0102 • Consul Facilite Eletrônico (Mariana Souza Oliveira)'
+            detalhe: 'OS-0102 • Consul Facilite Eletrônico (Mariana Souza Oliveira) • CNPJ ' + DEFAULT_CNPJ
           }
         ]
       };
@@ -620,6 +625,16 @@
         if (!iso) return 0;
         const ms = new Date(iso).getTime();
         return Number.isNaN(ms) ? 0 : ms;
+      }
+
+      function getCompanyCnpj() {
+        const cfg = state.db && state.db.empresaConfig;
+        return cfg && cfg.cnpj ? String(cfg.cnpj).trim() : DEFAULT_CNPJ;
+      }
+
+      function getCompanyName() {
+        const cfg = state.db && state.db.empresaConfig;
+        return cfg && cfg.nomeFantasia ? String(cfg.nomeFantasia).trim() : 'CASA DOS PURIFICADORES';
       }
 
       function nextSequentialCode(items, fieldName, prefix, minNext, padLen) {
@@ -788,8 +803,17 @@
               }
             : cloneData(INITIAL_DB.pixConfig);
 
+        const empNorm =
+          p.empresaConfig && typeof p.empresaConfig === 'object'
+            ? {
+                nomeFantasia: String(p.empresaConfig.nomeFantasia || 'CASA DOS PURIFICADORES').trim(),
+                cnpj: String(p.empresaConfig.cnpj || DEFAULT_CNPJ).trim() || DEFAULT_CNPJ
+              }
+            : cloneData(INITIAL_DB.empresaConfig);
+
         return {
           lastModified: p.lastModified || INITIAL_DB.lastModified,
+          empresaConfig: empNorm,
           adminAuth:
             p.adminAuth && p.adminAuth.login
               ? {
@@ -1166,23 +1190,36 @@
       }
 
       function addAudit(tipo, acao, responsavel, detalhe) {
+        const resp = responsavel || getOperadorNome();
+        const cnpj = getCompanyCnpj();
+        const fullDetalhe =
+          String(detalhe || '').indexOf(cnpj) === -1
+            ? String(detalhe || '') + ' • CNPJ ' + cnpj
+            : String(detalhe || '');
+
         state.db.auditoria.unshift({
           id: 'aud-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
           hora: new Date().toISOString(),
           tipo,
           acao,
-          responsavel: responsavel || getOperadorNome(),
-          detalhe
+          responsavel: resp,
+          detalhe: fullDetalhe
         });
         state.db.auditoria = state.db.auditoria.slice(0, 60);
       }
 
       function pushPcAlert(titulo, detalhe, metodo) {
+        const cnpj = getCompanyCnpj();
+        const fullDetalhe =
+          String(detalhe || '').indexOf(cnpj) === -1
+            ? String(detalhe || '') + ' • CNPJ ' + cnpj
+            : String(detalhe || '');
+
         state.db.alertasAoVivo.unshift({
           id: 'al-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
           hora: new Date().toISOString(),
           titulo,
-          detalhe,
+          detalhe: fullDetalhe,
           metodo
         });
         state.db.alertasAoVivo = state.db.alertasAoVivo.slice(0, 40);
@@ -1214,9 +1251,12 @@
       function brandLogoHtml(compact) {
         const w = compact ? 30 : 38;
         const titleCls = compact ? 'text-xs' : 'text-sm';
+        const cnpj = getCompanyCnpj();
         const subHtml = compact
           ? ''
-          : '<div class="text-[10px] text-slate-500 font-medium mt-0.5">www.casadospurificadores.com</div>';
+          : '<div class="text-[10px] text-slate-500 font-medium mt-0.5">CNPJ ' +
+            esc(cnpj) +
+            ' • www.casadospurificadores.com</div>';
         return (
           '<div class="flex items-center gap-2 select-none">' +
           '<svg width="' + w + '" height="' + w + '" viewBox="0 0 64 64" fill="none" class="shrink-0">' +
@@ -1471,7 +1511,9 @@
             '<h1 class="text-lg font-black text-slate-900">Atendimento da Loja</h1>' +
             '<p class="text-xs text-slate-500">Operador logado: <strong>' +
             esc(operadorNome) +
-            '</strong></p>' +
+            '</strong> • CNPJ ' +
+            esc(getCompanyCnpj()) +
+            '</p>' +
             '</div>' +
             '<div class="grid grid-cols-1 gap-3.5">' +
             '<button type="button" data-action="go-mobile" data-screen="venda_cats" class="w-full aspect-[2.15/1] bg-white hover:bg-blue-50/70 rounded-3xl border-2 border-[#1B75BC]/30 hover:border-[#1B75BC] p-4 shadow-2xs flex items-center gap-4 text-left transition cursor-pointer">' +
@@ -2251,7 +2293,11 @@
           content =
             '<div>' +
             '<h1 class="text-xl font-black text-slate-900">Painel do Administrador</h1>' +
-            '<p class="text-xs text-slate-500">Visão completa de vendas, recebimentos externos, estoque e equipe</p>' +
+            '<p class="text-xs text-slate-500">' +
+            esc(getCompanyName()) +
+            ' • CNPJ ' +
+            esc(getCompanyCnpj()) +
+            '</p>' +
             cloudErrorDetailHtml() +
             '</div>' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">' +
@@ -2854,7 +2900,9 @@
             '<div class="flex flex-wrap items-center justify-between gap-2">' +
             '<div>' +
             '<h1 class="text-xl font-black text-slate-900">Auditoria — Quem Vendeu, Recebeu e Entregou</h1>' +
-            '<p class="text-xs text-slate-500">Apague registros individuais na lixeira ao lado de cada linha ou limpe o histórico completo</p>' +
+            '<p class="text-xs text-slate-500">CNPJ ' +
+            esc(getCompanyCnpj()) +
+            ' • Apague registros individuais na lixeira ou limpe o histórico</p>' +
             '</div>' +
             clearAuditBtn +
             '</div>' +
@@ -2872,12 +2920,33 @@
         } else if (state.pcTab === 'configuracoes') {
           const pixCfg = state.db.pixConfig || { chaveAleatoria: '', recebedor: '', cidade: '' };
           const admCfg = state.db.adminAuth || { login: 'admin', senha: '1234', nome: 'Administrador' };
+          const empCfg = state.db.empresaConfig || {
+            nomeFantasia: 'CASA DOS PURIFICADORES',
+            cnpj: DEFAULT_CNPJ
+          };
 
           content =
             '<div>' +
-            '<h1 class="text-xl font-black text-slate-900">Configurações do Administrador & Chave PIX</h1>' +
-            '<p class="text-xs text-slate-500">Gerencie o login/senha de acesso do administrador e a chave PIX aleatória exibida no pagamento dos funcionários</p>' +
+            '<h1 class="text-xl font-black text-slate-900">Configurações da Empresa, Admin & Chave PIX</h1>' +
+            '<p class="text-xs text-slate-500">Gerencie o CNPJ nos serviços, o login/senha do administrador e a chave PIX aleatória para clientes</p>' +
             '</div>' +
+            '<form id="form-empresa-config" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-3 items-end">' +
+            '<div>' +
+            '<label class="text-xs font-bold text-slate-700 block mb-1">Nome da Empresa *</label>' +
+            '<input name="nomeFantasia" type="text" required value="' +
+            esc(empCfg.nomeFantasia) +
+            '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white"/>' +
+            '</div>' +
+            '<div>' +
+            '<label class="text-xs font-bold text-slate-700 block mb-1">CNPJ da Empresa *</label>' +
+            '<input name="cnpj" type="text" required value="' +
+            esc(empCfg.cnpj) +
+            '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/>' +
+            '</div>' +
+            '<div>' +
+            '<button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-black text-xs py-2.5 px-4 rounded-xl cursor-pointer">Salvar Dados da Empresa</button>' +
+            '</div>' +
+            '</form>' +
             '<div class="grid grid-cols-1 lg:grid-cols-2 gap-5">' +
             '<form id="form-admin-credentials" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3.5">' +
             '<div class="flex items-center justify-between">' +
@@ -2952,6 +3021,7 @@
 
       function renderModals() {
         let html = '';
+        const cnpj = getCompanyCnpj();
 
         if (state.confirmAction) {
           const ca = state.confirmAction;
@@ -3152,7 +3222,9 @@
               brandLogoHtml(false) +
               '</div>' +
               '<div class="bg-slate-100 rounded-xl p-3 text-center">' +
-              '<div class="text-[10px] uppercase font-bold text-slate-500">Ordem de Serviço</div>' +
+              '<div class="text-[10px] uppercase font-bold text-slate-500">Ordem de Serviço • CNPJ ' +
+              esc(cnpj) +
+              '</div>' +
               '<div class="text-xl font-black text-[#1B75BC]">' +
               esc(os.numero) +
               '</div>' +
@@ -3161,6 +3233,11 @@
               '</div>' +
               '</div>' +
               '<div class="space-y-1.5">' +
+              '<div><strong>Empresa / CNPJ:</strong> ' +
+              esc(getCompanyName()) +
+              ' — ' +
+              esc(cnpj) +
+              '</div>' +
               '<div><strong>Cliente:</strong> ' +
               esc(os.clienteNome) +
               '</div>' +
@@ -3229,7 +3306,9 @@
               brandLogoHtml(false) +
               '</div>' +
               '<div class="bg-slate-100 rounded-xl p-3 text-center">' +
-              '<div class="text-[10px] uppercase font-bold text-slate-500">OS Serviço Externo</div>' +
+              '<div class="text-[10px] uppercase font-bold text-slate-500">OS Serviço Externo • CNPJ ' +
+              esc(cnpj) +
+              '</div>' +
               '<div class="text-xl font-black text-[#1B75BC]">' +
               esc(vis.numeroOs || 'OS-EXT') +
               '</div>' +
@@ -3240,6 +3319,11 @@
               '</div>' +
               '</div>' +
               '<div class="space-y-1.5">' +
+              '<div><strong>Empresa / CNPJ:</strong> ' +
+              esc(getCompanyName()) +
+              ' — ' +
+              esc(cnpj) +
+              '</div>' +
               '<div><strong>Cliente:</strong> ' +
               esc(vis.clienteNome) +
               '</div>' +
@@ -3252,6 +3336,9 @@
               '<div><strong>Técnico:</strong> ' +
               esc(vis.tecnicoResponsavel || '-') +
               '</div>' +
+              (vis.concluidoPor
+                ? '<div><strong>Concluído por:</strong> ' + esc(vis.concluidoPor) + '</div>'
+                : '') +
               '<div class="bg-blue-50 border border-blue-200 rounded-lg p-2.5">' +
               '<strong class="text-[#1B75BC] block">Serviço a Executar:</strong>' +
               '<span>' +
@@ -3311,6 +3398,11 @@
               esc(vnd.codigo) +
               ' • ' +
               fmtDate(vnd.data) +
+              '</div>' +
+              '<div><strong>Empresa / CNPJ:</strong> ' +
+              esc(getCompanyName()) +
+              ' — ' +
+              esc(cnpj) +
               '</div>' +
               '<div><strong>Vendedor:</strong> ' +
               esc(vnd.vendedor) +
@@ -3497,7 +3589,9 @@
             '<header class="bg-slate-900 text-white px-4 py-2.5 sticky top-0 z-30 shadow no-print">' +
             '<div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">' +
             '<div class="flex items-center gap-2">' +
-            '<span class="text-xs font-bold text-slate-300">Casa dos Purificadores • Painel Administrador</span>' +
+            '<span class="text-xs font-bold text-slate-300">Casa dos Purificadores • CNPJ ' +
+            esc(getCompanyCnpj()) +
+            '</span>' +
             cloudBadgeHtml() +
             '<span class="text-[10px] text-slate-500 hidden sm:inline">v' +
             esc(APP_BUILD_ID) +
@@ -3530,7 +3624,11 @@
         const mensagem =
           'Olá ' +
           func.nome +
-          '! Seu acesso ao aplicativo da Casa dos Purificadores foi criado:\n' +
+          '! Seu acesso ao aplicativo da ' +
+          getCompanyName() +
+          ' (CNPJ ' +
+          getCompanyCnpj() +
+          ') foi criado:\n' +
           'Link: ' +
           link +
           '\n' +
@@ -3641,6 +3739,23 @@
             render();
             notify('Bem-vindo, ' + func.nome + '!');
           }
+        } else if (form.id === 'form-empresa-config') {
+          const nomeFantasia = String(fd.get('nomeFantasia') || 'CASA DOS PURIFICADORES').trim();
+          const cnpj = String(fd.get('cnpj') || '').trim();
+          if (!nomeFantasia || !cnpj) {
+            notify('Preencha o nome e o CNPJ da empresa.');
+            return;
+          }
+          state.db.empresaConfig = { nomeFantasia, cnpj };
+          addAudit(
+            'config',
+            'ATUALIZOU EMPRESA / CNPJ',
+            getOperadorNome(),
+            nomeFantasia + ' • CNPJ ' + cnpj
+          );
+          saveDb();
+          render();
+          notify('Dados da empresa e CNPJ salvos!');
         } else if (form.id === 'form-admin-credentials') {
           const nome = String(fd.get('adminNome') || '').trim();
           const login = String(fd.get('adminLogin') || '').trim();
@@ -4492,7 +4607,11 @@
           const texto =
             'Olá ' +
             os.clienteNome +
-            ', Casa dos Purificadores:\n' +
+            ', ' +
+            getCompanyName() +
+            ' (CNPJ ' +
+            getCompanyCnpj() +
+            '):\n' +
             'OS: ' +
             os.numero +
             '\n' +
