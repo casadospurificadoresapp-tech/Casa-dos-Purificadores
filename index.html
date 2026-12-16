@@ -77,7 +77,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.16-v11';
+      const APP_BUILD_ID = '2026.12.16-v12';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -93,18 +93,26 @@
           return String((htmlText || '').length);
         }
 
-        function forceHardReload() {
-          if (isReloading) return;
-          isReloading = true;
+        async function clearBrowserCachesAndWorkers() {
           try {
             if ('caches' in window) {
-              caches.keys().then(function (keys) {
-                keys.forEach(function (k) {
-                  caches.delete(k);
-                });
-              });
+              const keys = await caches.keys();
+              await Promise.all(keys.map((k) => caches.delete(k)));
             }
           } catch (err) {}
+
+          try {
+            if ('serviceWorker' in navigator) {
+              const regs = await navigator.serviceWorker.getRegistrations();
+              await Promise.all(regs.map((r) => r.unregister()));
+            }
+          } catch (err) {}
+        }
+
+        async function forceHardReload() {
+          if (isReloading) return;
+          isReloading = true;
+          await clearBrowserCachesAndWorkers();
 
           try {
             const url = new URL(window.location.href);
@@ -138,7 +146,7 @@
               const banner = document.createElement('div');
               banner.style.cssText =
                 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;background:#1B75BC;color:#fff;padding:10px 16px;border-radius:14px;font:700 12px Inter,sans-serif;box-shadow:0 10px 25px rgba(0,0,0,0.25);';
-              banner.textContent = 'Atualizando aplicativo para a versão mais recente...';
+              banner.textContent = 'Nova versão detectada (' + serverFp + '). Atualizando...';
               document.body.appendChild(banner);
               setTimeout(forceHardReload, 600);
               return;
@@ -274,21 +282,6 @@
           const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
           const manifestUrl = URL.createObjectURL(blob);
           if (manifestEl) manifestEl.setAttribute('href', manifestUrl);
-
-          if ('serviceWorker' in navigator) {
-            const swCode =
-              "self.addEventListener('install', function(e) { self.skipWaiting(); });" +
-              "self.addEventListener('activate', function(e) { e.waitUntil(self.clients.claim()); });" +
-              "self.addEventListener('fetch', function(e) { e.respondWith(fetch(e.request, { cache: 'no-store' }).catch(function() { return new Response(''); })); });";
-            const swBlob = new Blob([swCode], { type: 'application/javascript' });
-            const swUrl = URL.createObjectURL(swBlob);
-            navigator.serviceWorker
-              .register(swUrl)
-              .then(function (reg) {
-                if (reg && typeof reg.update === 'function') reg.update();
-              })
-              .catch(function () {});
-          }
         } catch (err) {}
       })();
 
@@ -316,6 +309,14 @@
         pronto_retirada: { label: 'Pronto p/ Retirada', cls: 'bg-emerald-100 text-emerald-800' },
         entregue: { label: 'Entregue / Baixado', cls: 'bg-slate-200 text-slate-700' }
       };
+
+      function getTodayDateStr() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        return y + '-' + m + '-' + d;
+      }
 
       const INITIAL_DB = {
         lastModified: '2026-12-15T00:00:00.000Z',
@@ -491,7 +492,7 @@
             clienteWhatsapp: '51984556677',
             tipoServico: 'Instalação de Purificador Soft Slim + Ponto de Água',
             valorServico: 120,
-            data: '2026-12-15',
+            data: '2026-12-16',
             horario: '14:00',
             endereco: 'Av. Protásio Alves, 2450 - Jardim Carvalho, Porto Alegre - RS',
             tecnicoResponsavel: 'Diego Martins',
@@ -509,7 +510,7 @@
             clienteWhatsapp: '51991223344',
             tipoServico: 'Troca de Refil Alcalino + Higienização Completa',
             valorServico: 165,
-            data: '2026-12-15',
+            data: '2026-12-16',
             horario: '16:00',
             endereco: 'Rua Mostardeiro, 620 - Moinhos de Vento, Porto Alegre - RS',
             tecnicoResponsavel: 'Diego Martins',
@@ -612,6 +613,21 @@
         if (!iso) return 0;
         const ms = new Date(iso).getTime();
         return Number.isNaN(ms) ? 0 : ms;
+      }
+
+      function nextSequentialCode(items, fieldName, prefix, minNext, padLen) {
+        let maxNum = (minNext || 1) - 1;
+        (items || []).forEach((item) => {
+          const raw = item && item[fieldName] ? String(item[fieldName]) : '';
+          const match = raw.match(/(\d+)$/);
+          if (match) {
+            const parsed = parseInt(match[1], 10);
+            if (!Number.isNaN(parsed) && parsed > maxNum) {
+              maxNum = parsed;
+            }
+          }
+        });
+        return prefix + String(maxNum + 1).padStart(padLen || 4, '0');
       }
 
       function slugifyLogin(nome) {
@@ -732,7 +748,10 @@
       function saveLocalDb(dbObj) {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(dbObj));
-        } catch (err) {}
+          return true;
+        } catch (err) {
+          return false;
+        }
       }
 
       function loadSession() {
@@ -828,6 +847,8 @@
         ultimoNav: null,
         pcTab: 'dashboard',
         filtroCatPc: 'todos',
+        buscaProdPc: '',
+        buscaOsPc: '',
         filtroAuditPc: 'todos',
         editProdutoId: null,
         confirmDeleteProdId: null,
@@ -874,7 +895,10 @@
       function saveDb() {
         state.db.lastModified = new Date().toISOString();
         const snapshot = cloneData(state.db);
-        saveLocalDb(snapshot);
+        const savedLocally = saveLocalDb(snapshot);
+        if (!savedLocally) {
+          notify('Aviso: armazenamento local cheio (reduza fotos anexadas).');
+        }
 
         if (!supabaseClient) return Promise.resolve();
 
@@ -1289,7 +1313,7 @@
             const ctx = canvas.getContext('2d');
             if (ctx) {
               ctx.drawImage(img, 0, 0, w, h);
-              callback(canvas.toDataURL('image/jpeg', 0.8));
+              callback(canvas.toDataURL('image/jpeg', 0.75));
             } else if (typeof reader.result === 'string') {
               callback(reader.result);
             }
@@ -2115,66 +2139,73 @@
             )
             .join('');
 
-          const filtrados =
-            state.filtroCatPc === 'todos'
-              ? state.db.produtos
-              : state.db.produtos.filter((p) => p.categoria === state.filtroCatPc);
+          const buscaTerm = String(state.buscaProdPc || '').trim().toLowerCase();
+          const filtrados = state.db.produtos.filter((p) => {
+            const matchCat = state.filtroCatPc === 'todos' || p.categoria === state.filtroCatPc;
+            const matchBusca =
+              !buscaTerm ||
+              String(p.nome || '').toLowerCase().includes(buscaTerm) ||
+              String(p.compativel || '').toLowerCase().includes(buscaTerm);
+            return matchCat && matchBusca;
+          });
 
-          const rows = filtrados
-            .map((p) => {
-              const catObj = CATEGORIAS_VENDA.find((c) => c.id === p.categoria);
-              const catName = catObj ? catObj.label : p.categoria;
-              return (
-                '<tr>' +
-                '<td class="py-3 px-4">' +
-                '<div class="flex items-center gap-2.5">' +
-                produtoThumbHtml(p.imagem, p.nome, 'w-11 h-11') +
-                '<div class="min-w-0">' +
-                '<div class="flex items-center gap-1.5">' +
-                '<span class="font-bold text-slate-900">' +
-                esc(p.nome) +
-                '</span>' +
-                '<button type="button" data-action="edit-prod" data-id="' +
-                p.id +
-                '" title="Configurar ou excluir produto" class="p-1 rounded-lg text-slate-500 hover:text-[#1B75BC] hover:bg-blue-50 transition cursor-pointer shrink-0">' +
-                gearIconHtml() +
-                '</button>' +
-                '</div>' +
-                '<div class="text-slate-500 text-[11px]">' +
-                esc(p.compativel || '') +
-                '</div>' +
-                '</div>' +
-                '</div>' +
-                '</td>' +
-                '<td class="py-3 px-4 font-bold text-[#1B75BC]">' +
-                esc(catName) +
-                '</td>' +
-                '<td class="py-3 px-4">' +
-                brl(p.precoCusto) +
-                '</td>' +
-                '<td class="py-3 px-4 font-black text-slate-900">' +
-                brl(p.precoVenda) +
-                '</td>' +
-                '<td class="py-3 px-4">' +
-                '<span class="px-2.5 py-1 rounded-full font-bold ' +
-                (p.estoqueAtual <= p.estoqueMinimo
-                  ? 'bg-red-100 text-red-700'
-                  : 'bg-emerald-100 text-emerald-800') +
-                '">' +
-                p.estoqueAtual +
-                ' un.</span>' +
-                '</td>' +
-                '<td class="py-3 px-4 text-right">' +
-                '<button type="button" data-action="edit-prod" data-id="' +
-                p.id +
-                '" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1B75BC] font-bold cursor-pointer">' +
-                gearIconHtml() +
-                '<span>Gerenciar</span></button>' +
-                '</td>' +
-                '</tr>'
-              );
-            })
-            .join('');
+          const rows = filtrados.length
+            ? filtrados
+                .map((p) => {
+                  const catObj = CATEGORIAS_VENDA.find((c) => c.id === p.categoria);
+                  const catName = catObj ? catObj.label : p.categoria;
+                  return (
+                    '<tr>' +
+                    '<td class="py-3 px-4">' +
+                    '<div class="flex items-center gap-2.5">' +
+                    produtoThumbHtml(p.imagem, p.nome, 'w-11 h-11') +
+                    '<div class="min-w-0">' +
+                    '<div class="flex items-center gap-1.5">' +
+                    '<span class="font-bold text-slate-900">' +
+                    esc(p.nome) +
+                    '</span>' +
+                    '<button type="button" data-action="edit-prod" data-id="' +
+                    p.id +
+                    '" title="Configurar ou excluir produto" class="p-1 rounded-lg text-slate-500 hover:text-[#1B75BC] hover:bg-blue-50 transition cursor-pointer shrink-0">' +
+                    gearIconHtml() +
+                    '</button>' +
+                    '</div>' +
+                    '<div class="text-slate-500 text-[11px]">' +
+                    esc(p.compativel || '') +
+                    '</div>' +
+                    '</div>' +
+                    '</div>' +
+                    '</td>' +
+                    '<td class="py-3 px-4 font-bold text-[#1B75BC]">' +
+                    esc(catName) +
+                    '</td>' +
+                    '<td class="py-3 px-4">' +
+                    brl(p.precoCusto) +
+                    '</td>' +
+                    '<td class="py-3 px-4 font-black text-slate-900">' +
+                    brl(p.precoVenda) +
+                    '</td>' +
+                    '<td class="py-3 px-4">' +
+                    '<span class="px-2.5 py-1 rounded-full font-bold ' +
+                    (p.estoqueAtual <= p.estoqueMinimo
+                      ? 'bg-red-100 text-red-700'
+                      : 'bg-emerald-100 text-emerald-800') +
+                    '">' +
+                    p.estoqueAtual +
+                    ' un.</span>' +
+                    '</td>' +
+                    '<td class="py-3 px-4 text-right">' +
+                    '<button type="button" data-action="edit-prod" data-id="' +
+                    p.id +
+                    '" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1B75BC] font-bold cursor-pointer">' +
+                    gearIconHtml() +
+                    '<span>Gerenciar</span></button>' +
+                    '</td>' +
+                    '</tr>'
+                  );
+                })
+                .join('')
+            : '<tr><td colspan="6" class="py-6 px-4 text-center text-slate-400 font-semibold">Nenhum produto encontrado para o filtro atual.</td></tr>';
 
           const clearNovoImgBtn = state.novoProdutoImagem
             ? '<button type="button" data-action="clear-novo-prod-img" class="px-2.5 py-2 rounded-xl bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer">Remover</button>'
@@ -2222,8 +2253,13 @@
             clearNovoImgBtn +
             '</div>' +
             '</form>' +
+            '<div class="flex flex-wrap items-center justify-between gap-2">' +
             '<div class="flex flex-wrap gap-1.5">' +
             filtroBtns +
+            '</div>' +
+            '<input id="input-busca-prod-pc" type="search" placeholder="Buscar produto ou modelo..." value="' +
+            esc(state.buscaProdPc) +
+            '" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white w-full sm:w-64"/>' +
             '</div>' +
             '<div class="overflow-x-auto border border-slate-200 rounded-2xl">' +
             '<table class="w-full text-left text-xs">' +
@@ -2335,7 +2371,9 @@
             '</div>' +
             '<div>' +
             '<label class="text-[11px] font-bold text-slate-700 block mb-1">Data *</label>' +
-            '<input name="data" type="date" required value="2026-12-16" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/>' +
+            '<input name="data" type="date" required value="' +
+            esc(getTodayDateStr()) +
+            '" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/>' +
             '</div>' +
             '<div>' +
             '<label class="text-[11px] font-bold text-slate-700 block mb-1">Horário *</label>' +
@@ -2357,78 +2395,95 @@
             cards +
             '</div>';
         } else if (state.pcTab === 'oficina') {
-          const cardsOs = state.db.ordensServico
-            .map((os) => {
-              const st = STATUS_OS[os.status] || STATUS_OS.aguardando_orcamento;
-              const whatsBtn =
-                os.valorOrcamento > 0
-                  ? '<button type="button" data-action="whats-os" data-id="' +
-                    os.id +
-                    '" class="bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Enviar Orçamento WhatsApp</button>'
-                  : '';
-              const baixarBtn =
-                os.status !== 'entregue'
-                  ? '<button type="button" data-action="baixar-os-pc" data-id="' +
-                    os.id +
-                    '" class="bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Dar Baixa (Retirada)</button>'
-                  : '';
+          const osTerm = String(state.buscaOsPc || '').trim().toLowerCase();
+          const osFiltradas = state.db.ordensServico.filter((os) => {
+            if (!osTerm) return true;
+            return (
+              String(os.numero || '').toLowerCase().includes(osTerm) ||
+              String(os.clienteNome || '').toLowerCase().includes(osTerm) ||
+              String(os.modelo || '').toLowerCase().includes(osTerm)
+            );
+          });
 
-              return (
-                '<div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">' +
-                '<div class="flex flex-wrap items-center justify-between gap-2">' +
-                '<div class="flex items-center gap-2">' +
-                '<span class="font-black text-base text-[#1B75BC]">' +
-                esc(os.numero) +
-                '</span>' +
-                '<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ' +
-                st.cls +
-                '">' +
-                esc(st.label) +
-                '</span>' +
-                '</div>' +
-                '<span class="text-xs text-slate-500">Recebido por: <strong>' +
-                esc(os.recebidoPor || '-') +
-                '</strong>' +
-                (os.entreguePor ? ' • Entregue por: <strong>' + esc(os.entreguePor) + '</strong>' : '') +
-                '</span>' +
-                '</div>' +
-                '<div class="text-sm font-bold text-slate-900">' +
-                esc(os.modelo) +
-                ' — <span class="font-normal">' +
-                esc(os.clienteNome) +
-                '</span></div>' +
-                '<div class="text-xs text-slate-600"><strong>Defeito:</strong> ' +
-                esc(os.defeito) +
-                '</div>' +
-                (os.valorOrcamento > 0
-                  ? '<div class="text-xs font-black text-emerald-700">Orçamento: ' +
-                    brl(os.valorOrcamento) +
+          const cardsOs = osFiltradas.length
+            ? osFiltradas
+                .map((os) => {
+                  const st = STATUS_OS[os.status] || STATUS_OS.aguardando_orcamento;
+                  const whatsBtn =
+                    os.valorOrcamento > 0
+                      ? '<button type="button" data-action="whats-os" data-id="' +
+                        os.id +
+                        '" class="bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Enviar Orçamento WhatsApp</button>'
+                      : '';
+                  const baixarBtn =
+                    os.status !== 'entregue'
+                      ? '<button type="button" data-action="baixar-os-pc" data-id="' +
+                        os.id +
+                        '" class="bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Dar Baixa (Retirada)</button>'
+                      : '';
+
+                  return (
+                    '<div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">' +
+                    '<div class="flex flex-wrap items-center justify-between gap-2">' +
+                    '<div class="flex items-center gap-2">' +
+                    '<span class="font-black text-base text-[#1B75BC]">' +
+                    esc(os.numero) +
+                    '</span>' +
+                    '<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ' +
+                    st.cls +
+                    '">' +
+                    esc(st.label) +
+                    '</span>' +
+                    '</div>' +
+                    '<span class="text-xs text-slate-500">Recebido por: <strong>' +
+                    esc(os.recebidoPor || '-') +
+                    '</strong>' +
+                    (os.entreguePor ? ' • Entregue por: <strong>' + esc(os.entreguePor) + '</strong>' : '') +
+                    '</span>' +
+                    '</div>' +
+                    '<div class="text-sm font-bold text-slate-900">' +
+                    esc(os.modelo) +
+                    ' — <span class="font-normal">' +
+                    esc(os.clienteNome) +
+                    '</span></div>' +
+                    '<div class="text-xs text-slate-600"><strong>Defeito:</strong> ' +
+                    esc(os.defeito) +
+                    '</div>' +
+                    (os.valorOrcamento > 0
+                      ? '<div class="text-xs font-black text-emerald-700">Orçamento: ' +
+                        brl(os.valorOrcamento) +
+                        '</div>'
+                      : '') +
+                    '<div class="flex flex-wrap items-center justify-between gap-2 pt-1">' +
+                    '<div class="flex flex-wrap gap-2">' +
+                    '<button type="button" data-action="open-orc" data-id="' +
+                    os.id +
+                    '" class="bg-[#1B75BC] text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Editar Orçamento</button>' +
+                    '<button type="button" data-action="print-os" data-id="' +
+                    os.id +
+                    '" class="bg-slate-100 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Comprovante</button>' +
+                    whatsBtn +
+                    baixarBtn +
+                    '</div>' +
+                    '<button type="button" data-action="ask-del-os" data-id="' +
+                    os.id +
+                    '" class="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">' +
+                    trashIconHtml() +
+                    '<span>Excluir OS</span></button>' +
+                    '</div>' +
                     '</div>'
-                  : '') +
-                '<div class="flex flex-wrap items-center justify-between gap-2 pt-1">' +
-                '<div class="flex flex-wrap gap-2">' +
-                '<button type="button" data-action="open-orc" data-id="' +
-                os.id +
-                '" class="bg-[#1B75BC] text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Editar Orçamento</button>' +
-                '<button type="button" data-action="print-os" data-id="' +
-                os.id +
-                '" class="bg-slate-100 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Comprovante</button>' +
-                whatsBtn +
-                baixarBtn +
-                '</div>' +
-                '<button type="button" data-action="ask-del-os" data-id="' +
-                os.id +
-                '" class="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">' +
-                trashIconHtml() +
-                '<span>Excluir OS</span></button>' +
-                '</div>' +
-                '</div>'
-              );
-            })
-            .join('');
+                  );
+                })
+                .join('')
+            : '<p class="text-xs text-slate-400 py-6 text-center">Nenhuma OS encontrada.</p>';
 
           content =
+            '<div class="flex flex-wrap items-center justify-between gap-2">' +
             '<h1 class="text-xl font-black text-slate-900">Oficina & Controle de Responsáveis</h1>' +
+            '<input id="input-busca-os-pc" type="search" placeholder="Buscar OS, cliente ou aparelho..." value="' +
+            esc(state.buscaOsPc) +
+            '" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white w-full sm:w-64"/>' +
+            '</div>' +
             '<div class="space-y-3">' +
             cardsOs +
             '</div>';
@@ -3218,15 +3273,10 @@
         if (target.id === 'input-fotos-os') {
           const files = Array.from(target.files || []).slice(0, 4);
           files.forEach((file) => {
-            if (!file.type.startsWith('image/')) return;
-            const reader = new FileReader();
-            reader.onload = function () {
-              if (typeof reader.result === 'string') {
-                state.fotosOs = state.fotosOs.concat([reader.result]).slice(0, 4);
-                render();
-              }
-            };
-            reader.readAsDataURL(file);
+            compressImageFile(file, 640, function (dataUrl) {
+              state.fotosOs = state.fotosOs.concat([dataUrl]).slice(0, 4);
+              render();
+            });
           });
         } else if (target.id === 'input-img-novo-prod') {
           const file = target.files && target.files[0];
@@ -3250,6 +3300,12 @@
           state.clienteVenda = target.value;
         } else if (target.id === 'input-login-user') {
           state.loginUsuarioInput = target.value;
+        } else if (target.id === 'input-busca-prod-pc') {
+          state.buscaProdPc = target.value;
+          render();
+        } else if (target.id === 'input-busca-os-pc') {
+          state.buscaOsPc = target.value;
+          render();
         }
       });
 
@@ -3373,7 +3429,7 @@
           const defeito = String(fd.get('defeito') || '').trim();
           if (!clienteNome || !modelo || !defeito) return;
 
-          const num = 'OS-0' + (103 + state.db.ordensServico.length);
+          const num = nextSequentialCode(state.db.ordensServico, 'numero', 'OS-', 103, 4);
           const prz = calcPrazos(state.categoriaOs);
           const novaOs = {
             id: 'os-' + Date.now(),
@@ -3409,7 +3465,7 @@
           const categoria = String(fd.get('categoria') || 'refis');
           const venda = parseFloat(String(fd.get('precoVenda') || '0')) || 0;
           const custo = parseFloat(String(fd.get('precoCusto') || '0')) || 0;
-          const estoque = parseInt(String(fd.get('estoqueAtual') || '0'), 10) || 0;
+          const estoque = Math.max(0, parseInt(String(fd.get('estoqueAtual') || '0'), 10) || 0);
           const comp = String(fd.get('compativel') || '').trim();
           if (!nome || venda <= 0) return;
 
@@ -3440,7 +3496,7 @@
           const categoria = String(fd.get('categoria') || 'refis');
           const venda = parseFloat(String(fd.get('precoVenda') || '0')) || 0;
           const custo = parseFloat(String(fd.get('precoCusto') || '0')) || 0;
-          const est = parseInt(String(fd.get('estoqueAtual') || '0'), 10) || 0;
+          const est = Math.max(0, parseInt(String(fd.get('estoqueAtual') || '0'), 10) || 0);
           const comp = String(fd.get('compativel') || '').trim();
 
           state.db.produtos = state.db.produtos.map((p) =>
@@ -3481,7 +3537,7 @@
           const obs = String(fd.get('observacoes') || '').trim();
           if (!clienteNome || !endereco || !tipoServico) return;
 
-          const numeroOs = 'OS-EXT-0' + (201 + state.db.visitas.length);
+          const numeroOs = nextSequentialCode(state.db.visitas, 'numeroOs', 'OS-EXT-', 203, 4);
           state.db.visitas.unshift({
             id: 'vis-' + Date.now(),
             numeroOs,
@@ -3541,7 +3597,7 @@
         } else if (form.id === 'form-edit-orc') {
           const id = form.dataset.id;
           const laudo = String(fd.get('laudoTecnico') || '').trim();
-          const val = parseFloat(String(fd.get('valorOrcamento') || '0')) || 0;
+          const val = Math.max(0, parseFloat(String(fd.get('valorOrcamento') || '0')) || 0);
           state.db.ordensServico = state.db.ordensServico.map((o) =>
             o.id === id
               ? {
@@ -3769,9 +3825,18 @@
           render();
         } else if (act === 'confirm-venda') {
           if (!state.carrinho.length) return;
+          for (const item of state.carrinho) {
+            const latestProd = state.db.produtos.find((p) => p.id === item.id);
+            if (!latestProd || latestProd.estoqueAtual < item.qtd) {
+              notify('Estoque insuficiente para "' + item.nome + '".');
+              state.checkout = false;
+              render();
+              return;
+            }
+          }
           const operador = getOperadorNome();
           const total = state.carrinho.reduce((a, b) => a + b.precoVenda * b.qtd, 0);
-          const cod = 'VND-000' + (state.db.vendas.length + 1);
+          const cod = nextSequentialCode(state.db.vendas, 'codigo', 'VND-', 2, 4);
           const novaVenda = {
             id: 'vnd-' + Date.now(),
             codigo: cod,
@@ -4006,9 +4071,10 @@
           render();
         } else if (act === 'copy-pix') {
           const val = el.getAttribute('data-valor') || '0.00';
+          const lenStr = String(val.length).padStart(2, '0');
           const code =
-            '00020126580014BR.GOV.BCB.PIX0136casadospurificadores@pix.com.br540' +
-            val.length +
+            '00020126580014BR.GOV.BCB.PIX0136casadospurificadores@pix.com.br54' +
+            lenStr +
             val +
             '5802BR';
           try {
