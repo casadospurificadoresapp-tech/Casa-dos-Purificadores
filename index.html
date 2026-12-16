@@ -63,7 +63,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.16-v31';
+      const APP_BUILD_ID = '2026.12.16-v32';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -545,6 +545,283 @@
         );
       }
 
+      function buildVendaWhatsText(vnd) {
+        const emp = getCompanyInfo();
+        const itensLinha = (vnd.itens || []).map((i) => i.qtd + 'x ' + i.nome).join(', ');
+        return (
+          'Olá ' + (vnd.clienteNome || 'Cliente') + ', segue o comprovante da *' + getCompanyName() + '*:\n' +
+          '• *Venda:* ' + vnd.codigo + '\n' +
+          '• *Data:* ' + fmtDate(vnd.data) + '\n' +
+          '• *Itens:* ' + itensLinha + '\n' +
+          '• *Total:* ' + brl(vnd.valorTotal) + ' (' + (METODO_PAGAMENTO_LABEL[vnd.formaPagamento] || vnd.formaPagamento) + ')\n' +
+          '\n' + (emp.endereco || '') + ' • CNPJ ' + getCompanyCnpj()
+        );
+      }
+
+      function wrapCanvasText(ctx, text, maxWidth) {
+        const words = String(text || '').split(/\s+/).filter(Boolean);
+        if (!words.length) return ['-'];
+        const lines = [];
+        let cur = words[0];
+        for (let i = 1; i < words.length; i++) {
+          const test = cur + ' ' + words[i];
+          if (ctx.measureText(test).width <= maxWidth) cur = test;
+          else { lines.push(cur); cur = words[i]; }
+        }
+        lines.push(cur);
+        return lines;
+      }
+
+      function renderDocImageCanvas(docModel) {
+        const scale = 2;
+        const w = 560;
+        const pad = 24;
+        const innerW = w - pad * 2;
+        const emp = getCompanyInfo();
+        const chave = getPixKey();
+
+        const tmpCanvas = document.createElement('canvas');
+        tmpCanvas.width = 10; tmpCanvas.height = 10;
+        const tctx = tmpCanvas.getContext('2d');
+        tctx.font = '600 14px Inter, sans-serif';
+
+        const wrappedSections = (docModel.sections || []).map((sec) => {
+          const lines = [];
+          (sec.rows || []).forEach((r) => {
+            const prefix = r.label ? r.label + ': ' : '';
+            const wrapped = wrapCanvasText(tctx, prefix + (r.value || '-'), innerW - 20);
+            wrapped.forEach((wl, idx) => lines.push({ text: wl, bold: idx === 0 && Boolean(r.label) }));
+          });
+          return { title: sec.title || '', lines, height: 18 + lines.length * 19 + 12 };
+        });
+
+        const totalH = 126 + wrappedSections.reduce((acc, s) => acc + s.height + 10, 0) + 64;
+        const canvas = document.createElement('canvas');
+        canvas.width = w * scale;
+        canvas.height = totalH * scale;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(scale, scale);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, totalH);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(8, 8, w - 16, totalH - 16);
+
+        // Logo vetorial simplificado no canvas
+        ctx.save();
+        ctx.translate(pad, 20);
+        ctx.scale(0.85, 0.85);
+        ctx.fillStyle = '#84BD41';
+        ctx.beginPath(); ctx.arc(27, 32, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#1B75BC';
+        ctx.beginPath(); ctx.moveTo(34, 14); ctx.lineTo(15, 29); ctx.lineTo(21, 29); ctx.lineTo(21, 45); ctx.lineTo(47, 45); ctx.lineTo(47, 29); ctx.lineTo(53, 29); ctx.closePath(); ctx.fill();
+        ctx.restore();
+
+        ctx.fillStyle = '#1B75BC';
+        ctx.font = '900 16px Inter, sans-serif';
+        ctx.fillText(emp.nomeFantasia || 'CASA DOS PURIFICADORES', pad + 64, 36);
+
+        ctx.fillStyle = '#334155';
+        ctx.font = '600 11.5px Inter, sans-serif';
+        ctx.fillText((emp.endereco || '') + ' • ' + (emp.fone || ''), pad + 64, 53);
+        ctx.fillText('CNPJ: ' + (emp.cnpj || DEFAULT_CNPJ) + (chave ? ' • PIX: ' + chave : ''), pad + 64, 69);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '900 13px Inter, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(docModel.badge || 'DOCUMENTO', w - pad, 36);
+        ctx.fillStyle = '#1B75BC';
+        ctx.fillText(docModel.code || '', w - pad, 54);
+        ctx.fillStyle = '#475569';
+        ctx.font = '600 11px Inter, sans-serif';
+        ctx.fillText(docModel.dateText || '', w - pad, 70);
+        ctx.textAlign = 'left';
+
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(pad, 88); ctx.lineTo(w - pad, 88); ctx.stroke();
+
+        let y = 100;
+        wrappedSections.forEach((sec) => {
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(pad, y, innerW, sec.height);
+          let ry = y + 18;
+          if (sec.title) {
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '900 11.5px Inter, sans-serif';
+            ctx.fillText(sec.title, pad + 10, ry);
+            ry += 18;
+          }
+          sec.lines.forEach((ln) => {
+            ctx.fillStyle = '#0f172a';
+            ctx.font = ln.bold ? '800 12.5px Inter, sans-serif' : '500 12.5px Inter, sans-serif';
+            ctx.fillText(ln.text, pad + 10, ry);
+            ry += 19;
+          });
+          y += sec.height + 10;
+        });
+
+        ctx.strokeStyle = '#64748b';
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(pad, y + 6); ctx.lineTo(w - pad, y + 6); ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.strokeStyle = '#0f172a';
+        ctx.beginPath(); ctx.moveTo(pad, y + 32); ctx.lineTo(pad + 230, y + 32); ctx.stroke();
+        ctx.fillStyle = '#334155';
+        ctx.font = '600 11px Inter, sans-serif';
+        ctx.fillText('Assinatura do Cliente', pad, y + 46);
+        ctx.textAlign = 'right';
+        ctx.fillText('Resp.: ' + (docModel.resp || '-'), w - pad, y + 46);
+        ctx.textAlign = 'left';
+
+        return canvas;
+      }
+
+      async function shareOrDownloadDocImage(docModel, phoneRaw, whatsText) {
+        const canvas = renderDocImageCanvas(docModel);
+        const fileName = (docModel.fileBase || 'comprovante') + '.png';
+        const dataUrl = canvas.toDataURL('image/png');
+
+        const triggerDownload = () => {
+          const a = document.createElement('a');
+          a.href = dataUrl;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        };
+
+        try {
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+          const file = blob ? new File([blob], fileName, { type: 'image/png' }) : null;
+          if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+            await navigator.share({
+              title: docModel.badge + ' ' + docModel.code,
+              text: whatsText || '',
+              files: [file]
+            });
+            notify('Imagem enviada/compartilhada com sucesso!');
+            return;
+          }
+        } catch (err) {}
+
+        triggerDownload();
+        try {
+          window.open(buildWhatsUrl(phoneRaw, whatsText || ''), '_blank', 'noopener,noreferrer');
+        } catch (err) {}
+        notify('Imagem PNG baixada! Anexe-a na conversa do WhatsApp.');
+      }
+
+      function getOsOficinaDocModel(os) {
+        const stLabel = (STATUS_OS[os.status] && STATUS_OS[os.status].label) || os.status;
+        return {
+          fileBase: 'OS-Oficina-' + (os.numero || 'OS'),
+          badge: 'OS OFICINA',
+          code: os.numero || '',
+          dateText: 'Entrada: ' + fmtDate(os.dataEntrada),
+          resp: os.entreguePor || os.recebidoPor,
+          sections: [
+            {
+              rows: [
+                { label: 'CLIENTE', value: os.clienteNome },
+                { label: 'FONE/WHATS', value: os.clienteWhatsapp || '-' },
+                { label: 'APARELHO', value: os.modelo },
+                { label: 'STATUS', value: stLabel },
+                { label: 'SAÍDA', value: os.dataEntrega ? fmtDate(os.dataEntrega) : 'Pendente' },
+                { label: 'ORÇAMENTO', value: os.valorOrcamento > 0 ? brl(os.valorOrcamento) : 'A avaliar' }
+              ]
+            },
+            {
+              rows: [
+                { label: 'DEFEITO', value: os.defeito },
+                ...(os.laudoTecnico ? [{ label: 'LAUDO', value: os.laudoTecnico }] : []),
+                { label: 'PRAZO', value: os.prazoOrcamentoTexto }
+              ]
+            }
+          ]
+        };
+      }
+
+      function getOsExternaDocModel(vis) {
+        const itensVis = Array.isArray(vis.itensVenda) ? vis.itensVenda : [];
+        const pgtoPrint = vis.formaPagamento
+          ? METODO_PAGAMENTO_LABEL[vis.formaPagamento] || vis.formaPagamento
+          : (vis.formaPagamentoPrevista ? (METODO_PAGAMENTO_LABEL[vis.formaPagamentoPrevista] || vis.formaPagamentoPrevista) + ' (Previsto)' : 'A cobrar');
+        return {
+          fileBase: 'OS-Externa-' + (vis.numeroOs || 'OS-EXT'),
+          badge: 'OS EXTERNA',
+          code: vis.numeroOs || 'OS-EXT',
+          dateText: fmtAgendaDate(vis.data, vis.horario),
+          resp: vis.concluidoPor || vis.tecnicoResponsavel,
+          sections: [
+            {
+              rows: [
+                { label: 'CLIENTE', value: vis.clienteNome },
+                { label: 'FONE/WHATS', value: vis.clienteWhatsapp || '-' },
+                ...(vis.empresaNome ? [{ label: 'EMPRESA', value: vis.empresaNome }] : []),
+                ...(vis.clienteDoc ? [{ label: 'CPF/CNPJ', value: vis.clienteDoc }] : []),
+                { label: 'TÉCNICO', value: vis.tecnicoResponsavel || '-' },
+                { label: 'PAGAMENTO', value: pgtoPrint + (vis.pagamentoVencimento ? ' (Venc: ' + fmtDateOnly(vis.pagamentoVencimento) + ')' : '') },
+                { label: 'ENDEREÇO', value: vis.endereco }
+              ]
+            },
+            {
+              rows: [
+                { label: 'SERVIÇO', value: vis.tipoServico },
+                ...(itensVis.length ? [{ label: 'PRODUTOS', value: itensVis.map((it) => it.qtd + 'x ' + it.nome).join(', ') }] : []),
+                ...(vis.motivoNaoExecucao ? [{ label: 'NÃO EXECUTADO', value: vis.motivoNaoExecucao }] : []),
+                ...(vis.observacoes ? [{ label: 'OBS.', value: vis.observacoes }] : []),
+                { label: 'VALOR TOTAL', value: brl(calcVisitaTotal(vis)) }
+              ]
+            }
+          ]
+        };
+      }
+
+      function getVendaDocModel(vnd) {
+        const subVal = Number(vnd.subtotal || vnd.valorTotal || 0) || 0;
+        const descVal = Number(vnd.desconto || 0) || 0;
+        const isBoleto = vnd.formaPagamento === 'boleto';
+        return {
+          fileBase: 'Venda-' + (vnd.codigo || 'VND'),
+          badge: isBoleto ? 'BOLETO / VENDA' : 'NOTA DE VENDA',
+          code: vnd.codigo || '',
+          dateText: fmtDate(vnd.data),
+          resp: vnd.vendedor,
+          sections: [
+            {
+              rows: [
+                { label: 'CLIENTE', value: vnd.clienteNome || 'Consumidor Balcão' },
+                ...(vnd.clienteDoc ? [{ label: 'CPF/CNPJ', value: vnd.clienteDoc }] : []),
+                { label: 'VENDEDOR', value: vnd.vendedor },
+                { label: 'PAGAMENTO', value: METODO_PAGAMENTO_LABEL[vnd.formaPagamento] || vnd.formaPagamento }
+              ]
+            },
+            ...(isBoleto ? [{
+              title: 'DADOS DO BOLETO',
+              rows: [
+                { label: 'TIPO', value: vnd.tipoPessoa === 'pj' ? 'Empresa (CNPJ)' : 'Pessoa Física (CPF)' },
+                { label: 'VENCIMENTO', value: fmtDateOnly(vnd.boletoVencimento) },
+                ...(vnd.boletoFone ? [{ label: 'FONE/WHATS', value: vnd.boletoFone }] : []),
+                ...(vnd.boletoEndereco ? [{ label: 'ENDEREÇO', value: vnd.boletoEndereco }] : [])
+              ]
+            }] : []),
+            {
+              title: 'ITENS',
+              rows: [
+                ...(vnd.itens || []).map((i) => ({ label: i.qtd + 'x ' + i.nome, value: brl(i.unitario * i.qtd) })),
+                { label: 'SUBTOTAL', value: brl(subVal) },
+                ...(descVal > 0 ? [{ label: 'DESCONTO', value: '- ' + brl(descVal) }] : []),
+                { label: 'TOTAL LÍQUIDO', value: brl(vnd.valorTotal) }
+              ]
+            }
+          ]
+        };
+      }
+
       function detectTipoPessoaFromDoc(docStr, fallbackTipo) {
         const digits = String(docStr || '').replace(/\D/g, '');
         if (digits.length === 14) return 'pj';
@@ -967,7 +1244,7 @@
                 const acaoPago = v.pago
                   ? '<div class="bg-emerald-100 text-emerald-900 text-xs font-extrabold px-3 py-2 rounded-xl flex items-center justify-between"><span>✓ Concluído por ' + esc(v.concluidoPor || '-') + '</span><span class="bg-emerald-700 text-white px-2 py-0.5 rounded text-[10px]">' + esc(METODO_PAGAMENTO_LABEL[v.formaPagamento] || v.formaPagamento) + '</span></div>'
                   : '<div class="space-y-1.5"><button type="button" data-action="open-pgto-ext" data-id="' + v.id + '" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black py-2.5 px-3 rounded-xl text-xs cursor-pointer">' + (isTravado ? 'Confirmar Execução (' + esc(METODO_PAGAMENTO_LABEL[v.formaPagamentoPrevista] || v.formaPagamentoPrevista) + ')' : 'Confirmar Venda / Receber na Rua') + '</button><button type="button" data-action="open-nao-executado" data-id="' + v.id + '" class="w-full bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-extrabold py-2 px-3 rounded-xl text-xs cursor-pointer">Serviço Não Executado</button></div>';
-                return '<div class="bg-white p-3.5 rounded-2xl border ' + (v.pago ? 'border-emerald-300 bg-emerald-50/30' : (isNaoExec ? 'border-red-300 bg-red-50/20' : 'border-slate-200')) + ' space-y-2"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5"><span class="text-[11px] font-black text-white bg-slate-900 px-2 py-0.5 rounded">' + esc(v.numeroOs || 'OS-EXT') + '</span><span class="text-[11px] font-bold text-[#1B75BC] bg-blue-50 px-2 py-0.5 rounded">' + esc(v.horario) + ' • ' + esc(v.data) + '</span></div><span class="text-xs font-black text-slate-900">' + brl(calcVisitaTotal(v)) + '</span></div><div class="text-xs font-extrabold text-slate-900">' + esc(v.tipoServico) + '</div><div class="text-[11px] text-slate-600">' + esc(v.clienteNome) + ' • Técnico: <strong>' + esc(v.tecnicoResponsavel || '-') + '</strong></div>' + boletoInfoHtml + pgtoDefinidoHtml + naoExecBoxHtml + (v.observacoes ? '<div class="text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg">' + esc(v.observacoes) + '</div>' : '') + itensResumo + '<div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2"><div class="flex items-start justify-between gap-2"><span class="text-[11px] text-slate-700 leading-snug">' + esc(v.endereco) + '</span><button type="button" data-action="toggle-nav" data-id="' + v.id + '" class="shrink-0 bg-[#1B75BC] text-white text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg cursor-pointer">Navegar</button></div>' + navMenu + navFb + '</div><div class="grid grid-cols-2 gap-1.5"><button type="button" data-action="print-visita" data-id="' + v.id + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold py-2 px-2.5 rounded-xl text-[11px] cursor-pointer">Imprimir OS</button><button type="button" data-action="whats-visita" data-id="' + v.id + '" class="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-2 px-2.5 rounded-xl text-[11px] cursor-pointer">Enviar WhatsApp</button></div>' + acaoPago + '</div>';
+                return '<div class="bg-white p-3.5 rounded-2xl border ' + (v.pago ? 'border-emerald-300 bg-emerald-50/30' : (isNaoExec ? 'border-red-300 bg-red-50/20' : 'border-slate-200')) + ' space-y-2"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-1.5"><span class="text-[11px] font-black text-white bg-slate-900 px-2 py-0.5 rounded">' + esc(v.numeroOs || 'OS-EXT') + '</span><span class="text-[11px] font-bold text-[#1B75BC] bg-blue-50 px-2 py-0.5 rounded">' + esc(v.horario) + ' • ' + esc(v.data) + '</span></div><span class="text-xs font-black text-slate-900">' + brl(calcVisitaTotal(v)) + '</span></div><div class="text-xs font-extrabold text-slate-900">' + esc(v.tipoServico) + '</div><div class="text-[11px] text-slate-600">' + esc(v.clienteNome) + ' • Técnico: <strong>' + esc(v.tecnicoResponsavel || '-') + '</strong></div>' + boletoInfoHtml + pgtoDefinidoHtml + naoExecBoxHtml + (v.observacoes ? '<div class="text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg">' + esc(v.observacoes) + '</div>' : '') + itensResumo + '<div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-2"><div class="flex items-start justify-between gap-2"><span class="text-[11px] text-slate-700 leading-snug">' + esc(v.endereco) + '</span><button type="button" data-action="toggle-nav" data-id="' + v.id + '" class="shrink-0 bg-[#1B75BC] text-white text-[11px] font-extrabold px-2.5 py-1.5 rounded-lg cursor-pointer">Navegar</button></div>' + navMenu + navFb + '</div><div class="grid grid-cols-2 gap-1.5"><button type="button" data-action="print-visita" data-id="' + v.id + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold py-2 px-2.5 rounded-xl text-[11px] cursor-pointer">Imprimir OS</button><button type="button" data-action="whats-visita-img" data-id="' + v.id + '" class="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-2 px-2.5 rounded-xl text-[11px] cursor-pointer">Imagem WhatsApp</button></div>' + acaoPago + '</div>';
               }).join('')
             : '<div class="bg-white p-5 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">Nenhum serviço externo agendado no momento.</div>';
           bodyHtml = '<div class="space-y-3"><div><h2 class="text-base font-black text-slate-900">Serviços Externos (Rua)</h2><p class="text-[11px] text-slate-500">Estoque só dá baixa ao confirmar a venda/pagamento na rua</p></div>' + cardsVis + '</div>';
@@ -1073,7 +1350,7 @@
                 const itensListHtml = itensPrev.length
                   ? '<div class="text-[11px] text-slate-700"><strong>Produtos / Refis:</strong> ' + itensPrev.map((it) => it.qtd + 'x ' + esc(it.nome)).join(', ') + '</div>'
                   : '';
-                return '<div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="text-xs font-black text-white bg-slate-900 px-2.5 py-0.5 rounded">' + esc(v.numeroOs || 'OS-EXT') + '</span><span class="text-[11px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">Executado às ' + esc(v.horaExec) + '</span></div><span class="text-xs font-black text-slate-900">' + brl(calcVisitaTotal(v)) + '</span></div><div class="text-sm font-black text-slate-900">' + esc(v.clienteNome) + (v.empresaNome ? ' <span class="text-xs font-bold text-[#1B75BC]">(' + esc(v.empresaNome) + ')</span>' : '') + ' <span class="text-xs font-semibold text-slate-500">• ' + esc(v.clienteWhatsapp || '-') + '</span></div>' + (v.clienteDoc ? '<div class="text-[11px] text-slate-600"><strong>CPF/CNPJ:</strong> <span class="font-mono">' + esc(v.clienteDoc) + '</span></div>' : '') + '<div class="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-2.5"><strong>O que foi feito:</strong> ' + esc(v.tipoServico) + (v.observacoes ? '<div class="mt-1 text-[11px] text-slate-600"><strong>Obs.:</strong> ' + esc(v.observacoes) + '</div>' : '') + '</div>' + itensListHtml + '<div class="text-[11px] text-slate-600"><strong>Endereço:</strong> ' + esc(v.endereco) + '</div><div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600"><div>Executado por: <strong>' + esc(v.concluidoPor || v.tecnicoResponsavel || '-') + '</strong> • Pgto: <strong>' + esc(METODO_PAGAMENTO_LABEL[v.formaPagamento] || v.formaPagamento || '-') + '</strong></div><div class="flex gap-1.5"><button type="button" data-action="print-visita" data-id="' + v.id + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS</button><button type="button" data-action="whats-visita" data-id="' + v.id + '" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer">WhatsApp</button></div></div></div>';
+                return '<div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="text-xs font-black text-white bg-slate-900 px-2.5 py-0.5 rounded">' + esc(v.numeroOs || 'OS-EXT') + '</span><span class="text-[11px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">Executado às ' + esc(v.horaExec) + '</span></div><span class="text-xs font-black text-slate-900">' + brl(calcVisitaTotal(v)) + '</span></div><div class="text-sm font-black text-slate-900">' + esc(v.clienteNome) + (v.empresaNome ? ' <span class="text-xs font-bold text-[#1B75BC]">(' + esc(v.empresaNome) + ')</span>' : '') + ' <span class="text-xs font-semibold text-slate-500">• ' + esc(v.clienteWhatsapp || '-') + '</span></div>' + (v.clienteDoc ? '<div class="text-[11px] text-slate-600"><strong>CPF/CNPJ:</strong> <span class="font-mono">' + esc(v.clienteDoc) + '</span></div>' : '') + '<div class="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-2.5"><strong>O que foi feito:</strong> ' + esc(v.tipoServico) + (v.observacoes ? '<div class="mt-1 text-[11px] text-slate-600"><strong>Obs.:</strong> ' + esc(v.observacoes) + '</div>' : '') + '</div>' + itensListHtml + '<div class="text-[11px] text-slate-600"><strong>Endereço:</strong> ' + esc(v.endereco) + '</div><div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600"><div>Executado por: <strong>' + esc(v.concluidoPor || v.tecnicoResponsavel || '-') + '</strong> • Pgto: <strong>' + esc(METODO_PAGAMENTO_LABEL[v.formaPagamento] || v.formaPagamento || '-') + '</strong></div><div class="flex gap-1.5"><button type="button" data-action="print-visita" data-id="' + v.id + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS</button><button type="button" data-action="whats-visita-img" data-id="' + v.id + '" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imagem WhatsApp</button></div></div></div>';
               }).join('')
             : '<div class="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-400 font-semibold">Nenhum serviço externo executado em ' + esc(fmtDateOnly(selDate)) + '.</div>';
 
@@ -1081,7 +1358,7 @@
             '<div><h1 class="text-xl font-black text-slate-900">Calendário de Serviços Executados na Rua</h1><p class="text-xs text-slate-500">Clique em uma data no calendário para ver apenas as ordens de serviço externas executadas naquele dia</p></div>' +
             '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
             '<div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 space-y-3">' +
-            '<div class="flex items-center justify-between gap-2"><button type="button" data-action="cal-prev-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">‹</button><div class="text-xs font-black text-slate-900">' + esc(fmtMonthTitle(ym)) + '</div><div class="flex gap-1"><button type="button" data-action="cal-today" class="px-2 py-1.5 rounded-xl bg-blue-50 text-[#1B75BC] text-[10px] font-black cursor-pointer">Hoje</button><button type="button" data-action="cal-next-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">›</button></div></div>' +
+            '<div class="flex items-center justify-between gap-2"><button type="button" data-action="cal-prev-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">‹</button><div class="text-xs font-black text-slate-900">' + esc(fmtMonthTitle(ym)) + '</div><div class="flex gap-1"><button type="button" data-action="cal-today" class="px-2.5 py-1.5 rounded-xl bg-blue-50 text-[#1B75BC] text-[10px] font-black cursor-pointer">Hoje</button><button type="button" data-action="cal-next-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">›</button></div></div>' +
             '<div class="grid grid-cols-7 gap-1">' + weekHeaders + '</div>' +
             '<div class="grid grid-cols-7 gap-1">' + dayCells + '</div>' +
             '</div>' +
@@ -1126,7 +1403,7 @@
                   : (isNaoExec
                     ? '<div class="text-xs font-black text-red-800 bg-red-100 px-3 py-2 rounded-xl flex items-center justify-between gap-2"><span>⚠ Aguardando reagendamento</span><button type="button" data-action="open-reagendar" data-id="' + v.id + '" class="bg-[#1B75BC] hover:bg-[#155d96] text-white text-[11px] font-extrabold px-3 py-1.5 rounded-lg cursor-pointer">Reagendar</button></div>'
                     : '<div class="text-xs font-semibold text-amber-800 bg-amber-50 px-3 py-1.5 rounded-xl flex items-center justify-between gap-2"><span>Aguardando execução na rua</span><button type="button" data-action="open-reagendar" data-id="' + v.id + '" class="bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-[10px] font-extrabold px-2.5 py-1 rounded-lg cursor-pointer">Remarcar</button></div>');
-                return '<div class="p-4 rounded-2xl border ' + (v.pago ? 'border-emerald-300 bg-emerald-50/40' : (isNaoExec ? 'border-red-300 bg-red-50/30' : 'border-slate-200 bg-white')) + ' space-y-2"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="text-xs font-black text-white bg-slate-900 px-2.5 py-0.5 rounded">' + esc(v.numeroOs || 'OS-EXT') + '</span><span class="text-xs font-extrabold text-[#1B75BC]">' + esc(v.data) + ' às ' + esc(v.horario) + '</span></div><span class="text-xs font-black text-slate-900">' + brl(calcVisitaTotal(v)) + '</span></div><div class="text-sm font-black text-slate-900">' + esc(v.tipoServico) + '</div><div class="text-xs text-slate-700">Cliente: <strong>' + esc(v.clienteNome) + '</strong> • ' + esc(v.clienteWhatsapp || '-') + '</div>' + docEmpresaHtml + '<div class="text-xs text-slate-600">' + esc(v.endereco) + ' • Técnico: <strong>' + esc(v.tecnicoResponsavel || '-') + '</strong></div>' + pgtoBadge + motivoNaoExecHtml + (v.observacoes ? '<div class="text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg">' + esc(v.observacoes) + '</div>' : '') + itensBadge + '<div class="flex flex-wrap items-center justify-between gap-2 pt-1"><div class="flex gap-1.5"><button type="button" data-action="print-visita" data-id="' + v.id + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS</button><button type="button" data-action="whats-visita" data-id="' + v.id + '" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">WhatsApp</button></div><button type="button" data-action="ask-del-visita" data-id="' + v.id + '" class="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">' + TRASH_SVG + '<span>Excluir</span></button></div>' + statusHtml + '</div>';
+                return '<div class="p-4 rounded-2xl border ' + (v.pago ? 'border-emerald-300 bg-emerald-50/40' : (isNaoExec ? 'border-red-300 bg-red-50/30' : 'border-slate-200 bg-white')) + ' space-y-2"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="text-xs font-black text-white bg-slate-900 px-2.5 py-0.5 rounded">' + esc(v.numeroOs || 'OS-EXT') + '</span><span class="text-xs font-extrabold text-[#1B75BC]">' + esc(v.data) + ' às ' + esc(v.horario) + '</span></div><span class="text-xs font-black text-slate-900">' + brl(calcVisitaTotal(v)) + '</span></div><div class="text-sm font-black text-slate-900">' + esc(v.tipoServico) + '</div><div class="text-xs text-slate-700">Cliente: <strong>' + esc(v.clienteNome) + '</strong> • ' + esc(v.clienteWhatsapp || '-') + '</div>' + docEmpresaHtml + '<div class="text-xs text-slate-600">' + esc(v.endereco) + ' • Técnico: <strong>' + esc(v.tecnicoResponsavel || '-') + '</strong></div>' + pgtoBadge + motivoNaoExecHtml + (v.observacoes ? '<div class="text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg">' + esc(v.observacoes) + '</div>' : '') + itensBadge + '<div class="flex flex-wrap items-center justify-between gap-2 pt-1"><div class="flex gap-1.5"><button type="button" data-action="print-visita" data-id="' + v.id + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS</button><button type="button" data-action="whats-visita-img" data-id="' + v.id + '" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imagem WhatsApp</button></div><button type="button" data-action="ask-del-visita" data-id="' + v.id + '" class="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">' + TRASH_SVG + '<span>Excluir</span></button></div>' + statusHtml + '</div>';
               }).join('')
             : '<p class="text-xs text-slate-400 py-4 md:col-span-2">Nenhuma visita externa agendada.</p>';
           content = '<div><h1 class="text-xl font-black text-slate-900">Agendamento de Visitas na Casa dos Clientes</h1><p class="text-xs text-slate-500">Defina o valor total do serviço e a forma de pagamento (se precisar bloquear a cobrança na rua) ou deixe em aberto para cobrar no local</p></div><form id="form-agendar-visita" class="bg-slate-50 p-4 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-2.5"><div class="md:col-span-2"><label class="text-[11px] font-bold text-slate-700 block mb-1">Nome do Cliente *</label><input name="clienteNome" type="text" required placeholder="Nome completo" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">WhatsApp *</label><input name="clienteWhatsapp" type="tel" required placeholder="(51) 99999-9999" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">CPF ou CNPJ do Cliente</label><input name="clienteDoc" type="text" placeholder="CPF ou CNPJ" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white"/></div><div class="md:col-span-2"><label class="text-[11px] font-bold text-slate-700 block mb-1">Nome da Empresa (se for empresa)</label><input name="empresaNome" type="text" placeholder="Ex: Comercial Água Pura Ltda" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Técnico Responsável</label><select name="tecnicoResponsavel" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">' + techOpts + '</select></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Forma de Pagamento (Admin)</label><select name="formaPagamentoPrevista" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-semibold">' + pgtoPrevOpts + '</select></div><div class="md:col-span-2"><label class="text-[11px] font-bold text-slate-700 block mb-1">Endereço Completo *</label><input name="endereco" type="text" required placeholder="Rua, número, bairro, Porto Alegre - RS" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div class="md:col-span-2"><label class="text-[11px] font-bold text-slate-700 block mb-1">Serviço a ser executado na rua *</label><input name="tipoServico" type="text" required placeholder="Ex: Troca de refil + higienização na casa do cliente" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Vencimento (se Boleto)</label><input name="pagamentoVencimento" type="date" value="' + esc(getDateOffsetStr(5)) + '" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Valor Total Estipulado (R$) *</label><input name="valorServico" type="number" step="0.01" required value="120" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-bold"/></div><div class="md:col-span-2"><label class="text-[11px] font-bold text-slate-700 block mb-1">Produto / Refil na OS (sem valor ao lado)</label><select name="produtoVendaId" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">' + prodVendaOpts + '</select></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Qtd. do Produto / Refil</label><input name="qtdVenda" type="number" min="1" value="1" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Data *</label><input name="data" type="date" required value="' + esc(getTodayDateStr()) + '" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Horário *</label><input name="horario" type="time" required value="14:30" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div class="md:col-span-2"><label class="text-[11px] font-bold text-slate-700 block mb-1">Observações / Peças</label><input name="observacoes" type="text" placeholder="Ex: Levar mangueira 1/4&quot;" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div class="md:col-span-4 flex justify-end"><button type="submit" class="bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black text-xs px-5 py-2.5 rounded-xl cursor-pointer">+ Gerar OS Externa e Agendar</button></div></form><div class="grid grid-cols-1 md:grid-cols-2 gap-4">' + cards + '</div>';
@@ -1136,7 +1413,7 @@
           const cardsOs = osFiltradas.length
             ? osFiltradas.map((os) => {
                 const st = STATUS_OS[os.status] || STATUS_OS.aguardando_orcamento;
-                return '<div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="font-black text-base text-[#1B75BC]">' + esc(os.numero) + '</span><span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ' + st.cls + '">' + esc(st.label) + '</span></div><span class="text-xs text-slate-500">Recebido por: <strong>' + esc(os.recebidoPor || '-') + '</strong>' + (os.entreguePor ? ' • Entregue por: <strong>' + esc(os.entreguePor) + '</strong>' : '') + '</span></div><div class="text-sm font-bold text-slate-900">' + esc(os.modelo) + ' — <span class="font-normal">' + esc(os.clienteNome) + '</span></div><div class="text-[11px] text-slate-600">Celular: <strong>' + esc(os.clienteWhatsapp || '-') + '</strong> • Entrada: <strong>' + fmtDate(os.dataEntrada) + '</strong>' + (os.dataEntrega ? ' • Saída: <strong>' + fmtDate(os.dataEntrega) + '</strong>' : '') + '</div><div class="text-xs text-slate-600"><strong>Defeito:</strong> ' + esc(os.defeito) + '</div>' + (os.valorOrcamento > 0 ? '<div class="text-xs font-black text-emerald-700">Orçamento: ' + brl(os.valorOrcamento) + '</div>' : '') + '<div class="flex flex-wrap items-center justify-between gap-2 pt-1"><div class="flex flex-wrap gap-2"><button type="button" data-action="open-orc" data-id="' + os.id + '" class="bg-[#1B75BC] text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Editar Orçamento</button><button type="button" data-action="print-os" data-id="' + os.id + '" class="bg-slate-100 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS</button><button type="button" data-action="whats-os" data-id="' + os.id + '" class="bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Enviar WhatsApp</button>' + (os.status !== 'entregue' ? '<button type="button" data-action="baixar-os-pc" data-id="' + os.id + '" class="bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Dar Baixa (Retirada)</button>' : '') + '</div><button type="button" data-action="ask-del-os" data-id="' + os.id + '" class="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">' + TRASH_SVG + '<span>Excluir OS</span></button></div></div>';
+                return '<div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="font-black text-base text-[#1B75BC]">' + esc(os.numero) + '</span><span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ' + st.cls + '">' + esc(st.label) + '</span></div><span class="text-xs text-slate-500">Recebido por: <strong>' + esc(os.recebidoPor || '-') + '</strong>' + (os.entreguePor ? ' • Entregue por: <strong>' + esc(os.entreguePor) + '</strong>' : '') + '</span></div><div class="text-sm font-bold text-slate-900">' + esc(os.modelo) + ' — <span class="font-normal">' + esc(os.clienteNome) + '</span></div><div class="text-[11px] text-slate-600">Celular: <strong>' + esc(os.clienteWhatsapp || '-') + '</strong> • Entrada: <strong>' + fmtDate(os.dataEntrada) + '</strong>' + (os.dataEntrega ? ' • Saída: <strong>' + fmtDate(os.dataEntrega) + '</strong>' : '') + '</div><div class="text-xs text-slate-600"><strong>Defeito:</strong> ' + esc(os.defeito) + '</div>' + (os.valorOrcamento > 0 ? '<div class="text-xs font-black text-emerald-700">Orçamento: ' + brl(os.valorOrcamento) + '</div>' : '') + '<div class="flex flex-wrap items-center justify-between gap-2 pt-1"><div class="flex flex-wrap gap-2"><button type="button" data-action="open-orc" data-id="' + os.id + '" class="bg-[#1B75BC] text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Editar Orçamento</button><button type="button" data-action="print-os" data-id="' + os.id + '" class="bg-slate-100 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS</button><button type="button" data-action="whats-os-img" data-id="' + os.id + '" class="bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imagem WhatsApp</button>' + (os.status !== 'entregue' ? '<button type="button" data-action="baixar-os-pc" data-id="' + os.id + '" class="bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Dar Baixa (Retirada)</button>' : '') + '</div><button type="button" data-action="ask-del-os" data-id="' + os.id + '" class="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">' + TRASH_SVG + '<span>Excluir OS</span></button></div></div>';
               }).join('')
             : '<p class="text-xs text-slate-400 py-6 text-center">Nenhuma OS encontrada.</p>';
           content = '<div class="flex flex-wrap items-center justify-between gap-2"><h1 class="text-xl font-black text-slate-900">Oficina & Controle de Responsáveis</h1><input id="input-busca-os-pc" type="search" placeholder="Buscar OS, cliente, celular ou aparelho..." value="' + esc(state.buscaOsPc) + '" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white w-full sm:w-72"/></div><div class="space-y-3">' + cardsOs + '</div>';
@@ -1157,7 +1434,7 @@
           });
 
           const cardsServ = filtradosServ.length
-            ? filtradosServ.map((srv) => '<div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="text-xs font-black text-white bg-slate-900 px-2.5 py-0.5 rounded">' + esc(srv.numeroOs) + '</span><span class="text-[11px] font-black px-2.5 py-0.5 rounded-full ' + (srv.origem === 'oficina' ? 'bg-blue-100 text-[#1B75BC]' : 'bg-emerald-100 text-emerald-800') + '">' + esc(srv.origemLabel) + '</span><span class="text-[11px] font-bold bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full">' + esc(srv.statusLabel) + '</span></div><span class="text-xs font-black text-slate-900">' + brl(srv.valor) + '</span></div><div class="text-sm font-black text-slate-900">' + esc(srv.clienteNome) + ' <span class="text-xs font-semibold text-slate-500">• Celular: ' + esc(srv.clienteContato) + '</span></div><div class="text-xs text-slate-700"><strong>Serviço:</strong> ' + esc(srv.servicoDesc) + '</div>' + (srv.laudoOuObs ? '<div class="text-[11px] text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg">' + esc(srv.laudoOuObs) + '</div>' : '') + '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-[11px]"><div><span class="text-slate-500 block">Entrada / Agendamento:</span><strong class="text-slate-900">' + esc(srv.dataEntradaTexto) + '</strong></div><div><span class="text-slate-500 block">Saída / Conclusão:</span><strong class="text-emerald-800">' + esc(srv.dataSaidaTexto) + '</strong></div></div><div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600"><div>Responsável: <strong>' + esc(srv.responsavel) + '</strong>' + (srv.concluidoPor && srv.concluidoPor !== '-' ? ' • Finalizado por: <strong>' + esc(srv.concluidoPor) + '</strong>' : '') + '</div><div class="flex gap-1.5"><button type="button" data-action="' + srv.printAction + '" data-id="' + srv.id + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS</button><button type="button" data-action="' + srv.whatsAction + '" data-id="' + srv.id + '" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer">WhatsApp</button></div></div></div>').join('')
+            ? filtradosServ.map((srv) => '<div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="text-xs font-black text-white bg-slate-900 px-2.5 py-0.5 rounded">' + esc(srv.numeroOs) + '</span><span class="text-[11px] font-black px-2.5 py-0.5 rounded-full ' + (srv.origem === 'oficina' ? 'bg-blue-100 text-[#1B75BC]' : 'bg-emerald-100 text-emerald-800') + '">' + esc(srv.origemLabel) + '</span><span class="text-[11px] font-bold bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full">' + esc(srv.statusLabel) + '</span></div><span class="text-xs font-black text-slate-900">' + brl(srv.valor) + '</span></div><div class="text-sm font-black text-slate-900">' + esc(srv.clienteNome) + ' <span class="text-xs font-semibold text-slate-500">• Celular: ' + esc(srv.clienteContato) + '</span></div><div class="text-xs text-slate-700"><strong>Serviço:</strong> ' + esc(srv.servicoDesc) + '</div>' + (srv.laudoOuObs ? '<div class="text-[11px] text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg">' + esc(srv.laudoOuObs) + '</div>' : '') + '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-[11px]"><div><span class="text-slate-500 block">Entrada / Agendamento:</span><strong class="text-slate-900">' + esc(srv.dataEntradaTexto) + '</strong></div><div><span class="text-slate-500 block">Saída / Conclusão:</span><strong class="text-emerald-800">' + esc(srv.dataSaidaTexto) + '</strong></div></div><div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600"><div>Responsável: <strong>' + esc(srv.responsavel) + '</strong>' + (srv.concluidoPor && srv.concluidoPor !== '-' ? ' • Finalizado por: <strong>' + esc(srv.concluidoPor) + '</strong>' : '') + '</div><div class="flex gap-1.5"><button type="button" data-action="' + srv.printAction + '" data-id="' + srv.id + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS</button><button type="button" data-action="' + (srv.origem === 'oficina' ? 'whats-os-img' : 'whats-visita-img') + '" data-id="' + srv.id + '" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imagem WhatsApp</button></div></div></div>').join('')
             : '<div class="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-400 font-semibold">Nenhum serviço encontrado para a pesquisa informada.</div>';
 
           content = '<div><h1 class="text-xl font-black text-slate-900">Histórico Completo de Serviços Executados</h1><p class="text-xs text-slate-500">Pesquise por nome do cliente, celular ou número da OS • CNPJ ' + esc(getCompanyCnpj()) + '</p></div><div class="flex flex-wrap items-center justify-between gap-2.5"><div class="flex flex-wrap gap-1.5">' + tipoFiltros + '</div><input id="input-busca-hist-serv" type="search" placeholder="Pesquisar cliente, celular ou OS..." value="' + esc(state.buscaHistServPc) + '" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white w-full sm:w-80"/></div><div class="space-y-3">' + cardsServ + '</div>';
@@ -1263,7 +1540,7 @@
               '<div class="doc-box"><div><strong>DEFEITO RELATADO:</strong> ' + esc(os.defeito) + '</div>' + (os.laudoTecnico ? '<div class="mt-1"><strong>LAUDO:</strong> ' + esc(os.laudoTecnico) + '</div>' : '') + '<div class="mt-1 text-[9.5px]"><strong>PRAZO ORÇAMENTO:</strong> ' + esc(os.prazoOrcamentoTexto) + '</div></div>' +
               docAssinaturaHtml(os.entreguePor || os.recebidoPor) +
               '</div>';
-            html += modalShell('OS Oficina — ' + os.numero, docBody + '<div class="p-3 bg-slate-50 border-t border-slate-200 flex gap-2 no-print"><button type="button" data-action="window-print" class="flex-1 bg-[#1B75BC] text-white font-bold py-2.5 rounded-xl cursor-pointer">Imprimir (Meia A4)</button><button type="button" data-action="whats-os" data-id="' + os.id + '" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-xl cursor-pointer">WhatsApp</button></div>', { maxW: 'max-w-lg', headerNoPrint: true, bodyCls: '' });
+            html += modalShell('OS Oficina — ' + os.numero, docBody + '<div class="p-3 bg-slate-50 border-t border-slate-200 flex gap-2 no-print"><button type="button" data-action="window-print" class="flex-1 bg-[#1B75BC] text-white font-bold py-2.5 rounded-xl cursor-pointer">Imprimir (Meia A4)</button><button type="button" data-action="whats-os-img" data-id="' + os.id + '" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-xl cursor-pointer">Imagem WhatsApp</button></div>', { maxW: 'max-w-lg', headerNoPrint: true, bodyCls: '' });
           }
         }
 
@@ -1285,7 +1562,7 @@
               '<div class="doc-box flex justify-between font-black text-xs"><span>VALOR TOTAL:</span><span>' + brl(calcVisitaTotal(vis)) + '</span></div>' +
               docAssinaturaHtml(vis.concluidoPor || vis.tecnicoResponsavel) +
               '</div>';
-            html += modalShell('OS Externa — ' + (vis.numeroOs || 'OS-EXT'), docBody + '<div class="p-3 bg-slate-50 border-t border-slate-200 flex gap-2 no-print"><button type="button" data-action="window-print" class="flex-1 bg-[#1B75BC] text-white font-bold py-2.5 rounded-xl cursor-pointer">Imprimir (Meia A4)</button><button type="button" data-action="whats-visita" data-id="' + vis.id + '" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-xl cursor-pointer">WhatsApp</button></div>', { maxW: 'max-w-lg', headerNoPrint: true, bodyCls: '' });
+            html += modalShell('OS Externa — ' + (vis.numeroOs || 'OS-EXT'), docBody + '<div class="p-3 bg-slate-50 border-t border-slate-200 flex gap-2 no-print"><button type="button" data-action="window-print" class="flex-1 bg-[#1B75BC] text-white font-bold py-2.5 rounded-xl cursor-pointer">Imprimir (Meia A4)</button><button type="button" data-action="whats-visita-img" data-id="' + vis.id + '" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-xl cursor-pointer">Imagem WhatsApp</button></div>', { maxW: 'max-w-lg', headerNoPrint: true, bodyCls: '' });
           }
         }
 
@@ -1310,7 +1587,7 @@
               '<div class="text-[8.5px] text-slate-500 mt-1">Comprovante de venda emitido pelo sistema da loja (não substitui documento fiscal oficial SEFAZ/Prefeitura).</div>' +
               docAssinaturaHtml(vnd.vendedor) +
               '</div>';
-            html += modalShell((isBoleto ? 'Boleto / Venda — ' : 'Nota de Venda — ') + vnd.codigo, docBody + '<div class="p-3 bg-slate-50 border-t border-slate-200 flex gap-2 no-print"><button type="button" data-action="window-print" class="flex-1 bg-[#1B75BC] text-white font-bold py-2.5 rounded-xl cursor-pointer">Imprimir (Meia A4)</button><button type="button" data-action="close-modals" class="flex-1 bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl cursor-pointer">Fechar</button></div>', { maxW: 'max-w-lg', headerNoPrint: true, bodyCls: '' });
+            html += modalShell((isBoleto ? 'Boleto / Venda — ' : 'Nota de Venda — ') + vnd.codigo, docBody + '<div class="p-3 bg-slate-50 border-t border-slate-200 flex gap-2 no-print"><button type="button" data-action="window-print" class="flex-1 bg-[#1B75BC] text-white font-bold py-2.5 rounded-xl cursor-pointer">Imprimir (Meia A4)</button><button type="button" data-action="whats-venda-img" data-id="' + vnd.id + '" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-xl cursor-pointer">Imagem WhatsApp</button></div>', { maxW: 'max-w-lg', headerNoPrint: true, bodyCls: '' });
           }
         }
 
@@ -1772,12 +2049,15 @@
           state.reciboOsId = null;
           state.whatsModal = { titulo: 'WhatsApp — ' + os.numero, texto, url: buildWhatsUrl(os.clienteWhatsapp, texto) };
           render();
-        } else if (act === 'whats-visita') {
+        } else if (act === 'whats-os-img') {
+          const os = state.db.ordensServico.find((o) => o.id === id); if (!os) return;
+          shareOrDownloadDocImage(getOsOficinaDocModel(os), os.clienteWhatsapp, buildOsOficinaWhatsText(os));
+        } else if (act === 'whats-visita-img') {
           const vis = state.db.visitas.find((v) => v.id === id); if (!vis) return;
-          const texto = buildOsExternaWhatsText(vis);
-          state.reciboVisitaId = null;
-          state.whatsModal = { titulo: 'WhatsApp — ' + (vis.numeroOs || 'OS-EXT'), texto, url: buildWhatsUrl(vis.clienteWhatsapp, texto) };
-          render();
+          shareOrDownloadDocImage(getOsExternaDocModel(vis), vis.clienteWhatsapp, buildOsExternaWhatsText(vis));
+        } else if (act === 'whats-venda-img') {
+          const vnd = state.db.vendas.find((v) => v.id === id); if (!vnd) return;
+          shareOrDownloadDocImage(getVendaDocModel(vnd), vnd.boletoFone || '', buildVendaWhatsText(vnd));
         } else if (act === 'toggle-func') { state.db.funcionarios = state.db.funcionarios.map((f) => (f.id === id ? { ...f, ativo: f.ativo === false } : f)); saveDb(); render(); }
         else if (act === 'copy-pix-key') { const chave = getPixKey(); if (chave) copyTextSafe(chave, 'Chave PIX aleatória copiada!'); }
         else if (act === 'copy-pix') {
