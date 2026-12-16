@@ -77,7 +77,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.16-v10';
+      const APP_BUILD_ID = '2026.12.16-v11';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -318,6 +318,7 @@
       };
 
       const INITIAL_DB = {
+        lastModified: '2026-12-15T00:00:00.000Z',
         adminAuth: {
           login: 'admin',
           senha: '1234',
@@ -607,6 +608,12 @@
         return JSON.parse(JSON.stringify(obj));
       }
 
+      function parseTimestamp(iso) {
+        if (!iso) return 0;
+        const ms = new Date(iso).getTime();
+        return Number.isNaN(ms) ? 0 : ms;
+      }
+
       function slugifyLogin(nome) {
         const parts = String(nome || '')
           .normalize('NFD')
@@ -677,17 +684,17 @@
 
       function normalizeDb(p) {
         if (!p || typeof p !== 'object') return cloneData(INITIAL_DB);
-        const funcs =
-          Array.isArray(p.funcionarios) && p.funcionarios.length
-            ? p.funcionarios.map((f, idx) => ({
-                ...f,
-                login: f.login || slugifyLogin(f.nome || 'user' + (idx + 1)),
-                senha: f.senha || '1234',
-                ativo: f.ativo !== false
-              }))
-            : cloneData(INITIAL_DB.funcionarios);
+        const funcs = Array.isArray(p.funcionarios)
+          ? p.funcionarios.map((f, idx) => ({
+              ...f,
+              login: f.login || slugifyLogin(f.nome || 'user' + (idx + 1)),
+              senha: f.senha || '1234',
+              ativo: f.ativo !== false
+            }))
+          : cloneData(INITIAL_DB.funcionarios);
 
         return {
+          lastModified: p.lastModified || INITIAL_DB.lastModified,
           adminAuth:
             p.adminAuth && p.adminAuth.login
               ? {
@@ -697,10 +704,7 @@
                 }
               : cloneData(INITIAL_DB.adminAuth),
           funcionarios: funcs,
-          produtos:
-            Array.isArray(p.produtos) && p.produtos.length
-              ? p.produtos
-              : cloneData(INITIAL_DB.produtos),
+          produtos: Array.isArray(p.produtos) ? p.produtos : cloneData(INITIAL_DB.produtos),
           ordensServico: Array.isArray(p.ordensServico)
             ? p.ordensServico
             : cloneData(INITIAL_DB.ordensServico),
@@ -835,7 +839,7 @@
         toast: ''
       };
 
-      let isApplyingRemote = false;
+      let saveQueue = Promise.resolve();
 
       function validateSessionAgainstDb() {
         if (!state.sessao) return;
@@ -854,33 +858,58 @@
         }
       }
 
-      async function saveDb() {
-        saveLocalDb(state.db);
-        if (!supabaseClient || isApplyingRemote) return;
-        try {
-          const { error } = await supabaseClient
-            .from('app_state')
-            .upsert(
-              {
-                id: CLOUD_ROW_ID,
-                dados: state.db,
-                updated_at: new Date().toISOString()
-              },
-              { onConflict: 'id' }
-            );
-          if (error) {
-            state.cloudStatus = 'erro';
-            state.cloudErrorMsg = (error.code ? '[' + error.code + '] ' : '') + (error.message || 'Erro ao gravar no Supabase');
-          } else {
-            state.cloudStatus = 'online';
-            state.cloudErrorMsg = '';
-          }
-          render();
-        } catch (err) {
-          state.cloudStatus = 'erro';
-          state.cloudErrorMsg = (err && err.message) || 'Falha de rede com Supabase';
-          render();
+      function applyRemotePayload(remoteRaw) {
+        const normalizedRemote = normalizeDb(remoteRaw);
+        const localTs = parseTimestamp(state.db.lastModified);
+        const remoteTs = parseTimestamp(normalizedRemote.lastModified);
+        if (localTs > remoteTs) {
+          return false;
         }
+        state.db = normalizedRemote;
+        saveLocalDb(state.db);
+        validateSessionAgainstDb();
+        return true;
+      }
+
+      function saveDb() {
+        state.db.lastModified = new Date().toISOString();
+        const snapshot = cloneData(state.db);
+        saveLocalDb(snapshot);
+
+        if (!supabaseClient) return Promise.resolve();
+
+        saveQueue = saveQueue
+          .catch(function () {})
+          .then(async function () {
+            try {
+              const { error } = await supabaseClient
+                .from('app_state')
+                .upsert(
+                  {
+                    id: CLOUD_ROW_ID,
+                    dados: snapshot,
+                    updated_at: snapshot.lastModified
+                  },
+                  { onConflict: 'id' }
+                );
+              if (error) {
+                state.cloudStatus = 'erro';
+                state.cloudErrorMsg =
+                  (error.code ? '[' + error.code + '] ' : '') +
+                  (error.message || 'Erro ao gravar no Supabase');
+              } else {
+                state.cloudStatus = 'online';
+                state.cloudErrorMsg = '';
+              }
+              render();
+            } catch (err) {
+              state.cloudStatus = 'erro';
+              state.cloudErrorMsg = (err && err.message) || 'Falha de rede com Supabase';
+              render();
+            }
+          });
+
+        return saveQueue;
       }
 
       async function syncFromCloud(showToast) {
@@ -889,6 +918,7 @@
           render();
           return;
         }
+        await saveQueue;
         state.cloudStatus = 'conectando';
         render();
         try {
@@ -900,36 +930,42 @@
 
           if (error) {
             state.cloudStatus = 'erro';
-            state.cloudErrorMsg = (error.code ? '[' + error.code + '] ' : '') + (error.message || 'Erro ao ler app_state');
+            state.cloudErrorMsg =
+              (error.code ? '[' + error.code + '] ' : '') +
+              (error.message || 'Erro ao ler app_state');
             render();
             if (showToast) notify('Erro nuvem: ' + state.cloudErrorMsg);
             return;
           }
 
           if (data && data.dados) {
-            isApplyingRemote = true;
-            state.db = normalizeDb(data.dados);
-            saveLocalDb(state.db);
-            validateSessionAgainstDb();
-            isApplyingRemote = false;
+            const applied = applyRemotePayload(data.dados);
             state.cloudStatus = 'online';
             state.cloudErrorMsg = '';
+            if (!applied) {
+              await saveDb();
+            }
             render();
             if (showToast) notify('Dados sincronizados da nuvem!');
           } else {
+            state.db.lastModified = new Date().toISOString();
+            const snapshot = cloneData(state.db);
+            saveLocalDb(snapshot);
             const upRes = await supabaseClient
               .from('app_state')
               .upsert(
                 {
                   id: CLOUD_ROW_ID,
-                  dados: state.db,
-                  updated_at: new Date().toISOString()
+                  dados: snapshot,
+                  updated_at: snapshot.lastModified
                 },
                 { onConflict: 'id' }
               );
             if (upRes && upRes.error) {
               state.cloudStatus = 'erro';
-              state.cloudErrorMsg = (upRes.error.code ? '[' + upRes.error.code + '] ' : '') + (upRes.error.message || 'Erro ao criar linha inicial');
+              state.cloudErrorMsg =
+                (upRes.error.code ? '[' + upRes.error.code + '] ' : '') +
+                (upRes.error.message || 'Erro ao criar linha inicial');
               if (showToast) notify('Erro nuvem: ' + state.cloudErrorMsg);
             } else {
               state.cloudStatus = 'online';
@@ -969,11 +1005,7 @@
               function (payload) {
                 const novoDados = payload && payload.new && payload.new.dados;
                 if (!novoDados) return;
-                isApplyingRemote = true;
-                state.db = normalizeDb(novoDados);
-                saveLocalDb(state.db);
-                validateSessionAgainstDb();
-                isApplyingRemote = false;
+                applyRemotePayload(novoDados);
                 state.cloudStatus = 'online';
                 state.cloudErrorMsg = '';
                 render();
