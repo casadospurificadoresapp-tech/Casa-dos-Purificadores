@@ -31,6 +31,31 @@
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       background-color: #f1f5f9; color: #0f172a; overflow-x: hidden;
     }
+    body.theme-dark {
+      background-color: #06090f;
+      color: #f1f5f9;
+    }
+    body.theme-dark .bg-white { background-color: #0b101b !important; color: #f1f5f9 !important; }
+    body.theme-dark .bg-slate-50 { background-color: #06090f !important; color: #f1f5f9 !important; }
+    body.theme-dark .bg-slate-100 { background-color: #111827 !important; color: #e2e8f0 !important; }
+    body.theme-dark .bg-slate-200 { background-color: #1e293b !important; color: #f1f5f9 !important; }
+    body.theme-dark .text-slate-900 { color: #f8fafc !important; }
+    body.theme-dark .text-slate-800 { color: #e2e8f0 !important; }
+    body.theme-dark .text-slate-700 { color: #cbd5e1 !important; }
+    body.theme-dark .text-slate-600 { color: #94a3b8 !important; }
+    body.theme-dark .text-slate-500 { color: #94a3b8 !important; }
+    body.theme-dark .border-slate-200 { border-color: #1e293b !important; }
+    body.theme-dark .border-slate-300 { border-color: #334155 !important; }
+    body.theme-dark input, body.theme-dark select, body.theme-dark textarea {
+      background-color: #0f172a !important;
+      color: #f8fafc !important;
+      border-color: #334155 !important;
+    }
+    body.theme-dark #area-impressao-recibo, body.theme-dark #area-impressao-recibo * {
+      background-color: #ffffff !important;
+      color: #0f172a !important;
+      border-color: #334155 !important;
+    }
     .doc-meia-a4 { font-size: 10.5px; line-height: 1.32; color: #0f172a; background: #ffffff; }
     .doc-box { border: 1px solid #334155; padding: 6px 8px; margin-top: 5px; }
     .doc-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; }
@@ -53,17 +78,17 @@
 </head>
 <body>
   <div id="root">
-    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Inter,system-ui,sans-serif;background:#f1f5f9;color:#0f172a;">
-      <div style="max-width:420px;width:100%;background:#ffffff;border:1px solid #e2e8f0;border-radius:20px;padding:24px;box-shadow:0 10px 25px rgba(15,23,42,0.06);text-align:center;">
-        <div style="font-weight:900;font-size:15px;color:#1B75BC;">CASA DOS PURIFICADORES®</div>
-        <p style="font-size:13px;color:#475569;margin-top:8px;">Iniciando sistema de gestão e balcão...</p>
+    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Inter,system-ui,sans-serif;background:#06090f;color:#f8fafc;">
+      <div style="max-width:420px;width:100%;background:#0b101b;border:1px solid #1e293b;border-radius:20px;padding:24px;box-shadow:0 10px 25px rgba(0,0,0,0.35);text-align:center;">
+        <div style="font-weight:900;font-size:15px;color:#38bdf8;">CASA DOS PURIFICADORES®</div>
+        <p style="font-size:13px;color:#94a3b8;margin-top:8px;">Iniciando sistema de gestão e balcão...</p>
       </div>
     </div>
   </div>
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.16-v37';
+      const APP_BUILD_ID = '2026.12.16-v38';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -104,6 +129,7 @@
 
       const INITIAL_DB = {
         lastModified: '2026-12-16T04:30:00.000Z',
+        themeMode: 'dark',
         empresaConfig: {
           nomeFantasia: 'CASA DOS PURIFICADORES',
           cnpj: DEFAULT_CNPJ,
@@ -218,6 +244,29 @@
         try { if (navigator.clipboard) navigator.clipboard.writeText(txt); } catch (err) {}
         notify(msg);
       };
+
+      function isDarkThemeActive(themeMode) {
+        const mode = themeMode || (state && state.db && state.db.themeMode) || 'dark';
+        if (mode === 'dark') return true;
+        if (mode === 'light') return false;
+        try { return Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (err) { return true; }
+      }
+
+      function applyThemeClass() {
+        const dark = isDarkThemeActive(state.db && state.db.themeMode);
+        document.body.classList.toggle('theme-dark', dark);
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', dark ? '#06090f' : '#1B75BC');
+      }
+
+      try {
+        const mq = window.matchMedia('(prefers-color-scheme: dark)');
+        if (mq && typeof mq.addEventListener === 'function') {
+          mq.addEventListener('change', () => {
+            if (state.db && state.db.themeMode === 'system') { applyThemeClass(); render(); }
+          });
+        }
+      } catch (err) {}
 
       // --- AUTO-ATUALIZAÇÃO RÁPIDA PARA APP INSTALADO (PWA) ---
       (function setupAutoUpdater() {
@@ -334,7 +383,7 @@
             name: 'Casa dos Purificadores', short_name: 'Purificadores',
             description: 'Sistema de Gestão, Balcão, Oficina e Serviços Externos',
             start_url: window.location.origin + window.location.pathname, scope: window.location.origin + '/',
-            display: 'standalone', orientation: 'any', background_color: '#0f172a', theme_color: '#1B75BC',
+            display: 'standalone', orientation: 'any', background_color: '#06090f', theme_color: '#1B75BC',
             icons: [
               ...(icon192 ? [{ src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' }] : []),
               ...(icon512 ? [{ src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }] : [])
@@ -346,8 +395,10 @@
 
       function normalizeDb(p) {
         if (!p || typeof p !== 'object') return cloneData(INITIAL_DB);
+        const tMode = ['dark', 'light', 'system'].includes(String(p.themeMode || '')) ? String(p.themeMode) : 'dark';
         return {
           lastModified: p.lastModified || INITIAL_DB.lastModified,
+          themeMode: tMode,
           empresaConfig: p.empresaConfig && typeof p.empresaConfig === 'object'
             ? {
                 nomeFantasia: String(p.empresaConfig.nomeFantasia || 'CASA DOS PURIFICADORES').trim(),
@@ -422,6 +473,8 @@
         reciboVendaId: null, reciboVisitaId: null, whatsModal: null, toast: ''
       };
 
+      applyThemeClass();
+
       let saveQueue = Promise.resolve();
 
       function validateSessionAgainstDb() {
@@ -437,7 +490,7 @@
       function applyRemotePayload(remoteRaw) {
         const norm = normalizeDb(remoteRaw);
         if (parseTimestamp(state.db.lastModified) > parseTimestamp(norm.lastModified)) return false;
-        state.db = norm; saveLocalDb(state.db); validateSessionAgainstDb(); return true;
+        state.db = norm; saveLocalDb(state.db); applyThemeClass(); validateSessionAgainstDb(); return true;
       }
 
       function saveDb() {
@@ -1277,14 +1330,15 @@
 
       function renderMobile() {
         const operadorNome = getOperadorNome();
+        const isDark = isDarkThemeActive(state.db.themeMode);
         let bodyHtml = '';
 
         if (state.mobileScreen === 'home') {
           const homeCards = [
-            { screen: 'venda_cats', badge: 'Balcão', badgeCls: 'text-[#1B75BC] bg-blue-100', border: 'border-[#1B75BC]/30 hover:border-[#1B75BC]', hover: 'hover:bg-blue-50/70', iconBg: 'bg-[#1B75BC] text-white', title: 'Vendas e Balcão', desc: 'Refis, Aparelhos, Mangueiras/Conexões e Adaptadores', svg: '<path d="M3 9l1-5h16l1 5"/><path d="M4 9h16v11H4z"/><path d="M9 20v-6h6v6"/>' },
-            { screen: 'oficina', badge: 'Oficina', badgeCls: 'text-slate-700 bg-slate-200', border: 'border-slate-300 hover:border-slate-900', hover: 'hover:bg-slate-100', iconBg: 'bg-slate-900 text-[#84BD41]', title: 'Entrada e Baixa de Aparelhos', desc: 'Gerar OS com fotos, prazo, comprovante e baixa', svg: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>' },
-            { screen: 'externos', badge: 'Rua / Moto', badgeCls: 'text-emerald-900 bg-emerald-200', border: 'border-[#84BD41]/40 hover:border-[#84BD41]', hover: 'hover:bg-emerald-50/70', iconBg: 'bg-[#84BD41] text-slate-950', title: 'Serviços Externos', desc: 'OS numerada, imprimir, navegar e receber pagamento', svg: '<circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><path d="M15 17h-5l-2-4h5l2-3h3"/><path d="M17 7h2l1.5 4"/>' }
-          ].map((c) => '<button type="button" data-action="go-mobile" data-screen="' + c.screen + '" class="w-full aspect-[2.15/1] bg-white ' + c.hover + ' rounded-3xl border-2 ' + c.border + ' p-4 shadow-2xs flex items-center gap-4 text-left transition cursor-pointer"><div class="w-20 h-20 rounded-2xl ' + c.iconBg + ' flex items-center justify-center shrink-0 shadow"><svg class="w-10 h-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' + c.svg + '</svg></div><div><span class="text-[10px] font-black uppercase ' + c.badgeCls + ' px-2 py-0.5 rounded">' + c.badge + '</span><div class="text-base font-black text-slate-900 mt-1">' + c.title + '</div><div class="text-[11px] text-slate-500 leading-snug mt-0.5">' + c.desc + '</div></div></button>').join('');
+            { screen: 'venda_cats', badge: 'Balcão', badgeCls: isDark ? 'text-sky-300 bg-sky-950/80 border border-sky-700/50' : 'text-[#1B75BC] bg-blue-100', border: isDark ? 'border-sky-500/40 hover:border-sky-400 shadow-[0_0_24px_rgba(27,117,188,0.16)]' : 'border-[#1B75BC]/30 hover:border-[#1B75BC]', hover: isDark ? 'hover:bg-[#0f172a]' : 'hover:bg-blue-50/70', iconBg: isDark ? 'bg-[#1B75BC] text-white shadow-[0_0_18px_rgba(27,117,188,0.45)]' : 'bg-[#1B75BC] text-white', title: 'Vendas e Balcão', desc: 'Refis, Aparelhos, Mangueiras/Conexões e Adaptadores', svg: '<path d="M3 9l1-5h16l1 5"/><path d="M4 9h16v11H4z"/><path d="M9 20v-6h6v6"/>' },
+            { screen: 'oficina', badge: 'Oficina', badgeCls: isDark ? 'text-amber-300 bg-amber-950/80 border border-amber-700/50' : 'text-slate-700 bg-slate-200', border: isDark ? 'border-amber-400/35 hover:border-amber-300' : 'border-slate-300 hover:border-slate-900', hover: isDark ? 'hover:bg-[#0f172a]' : 'hover:bg-slate-100', iconBg: isDark ? 'bg-[#131b2e] text-amber-300 border border-amber-400/30' : 'bg-slate-900 text-[#84BD41]', title: 'Entrada e Baixa de Aparelhos', desc: 'Gerar OS com fotos, prazo, comprovante e baixa', svg: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>' },
+            { screen: 'externos', badge: 'Rua / Moto', badgeCls: isDark ? 'text-emerald-300 bg-emerald-950/80 border border-emerald-700/50' : 'text-emerald-900 bg-emerald-200', border: isDark ? 'border-emerald-500/40 hover:border-emerald-400 shadow-[0_0_24px_rgba(132,189,65,0.14)]' : 'border-[#84BD41]/40 hover:border-[#84BD41]', hover: isDark ? 'hover:bg-[#0f172a]' : 'hover:bg-emerald-50/70', iconBg: isDark ? 'bg-emerald-400 text-slate-950 shadow-[0_0_18px_rgba(52,211,153,0.4)]' : 'bg-[#84BD41] text-slate-950', title: 'Serviços Externos', desc: 'OS numerada, imprimir, navegar e receber pagamento', svg: '<circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><path d="M15 17h-5l-2-4h5l2-3h3"/><path d="M17 7h2l1.5 4"/>' }
+          ].map((c) => '<button type="button" data-action="go-mobile" data-screen="' + c.screen + '" class="w-full min-h-[126px] bg-white ' + c.hover + ' rounded-2xl border ' + c.border + ' p-4 shadow-2xs flex items-center justify-between gap-3 text-left transition cursor-pointer"><div class="flex items-center gap-3.5 min-w-0"><div class="w-16 h-16 rounded-2xl ' + c.iconBg + ' flex items-center justify-center shrink-0"><svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' + c.svg + '</svg></div><div class="min-w-0"><span class="text-[10px] font-black uppercase ' + c.badgeCls + ' px-2 py-0.5 rounded">' + c.badge + '</span><div class="text-base font-black text-slate-900 mt-1">' + c.title + '</div><div class="text-[11px] text-slate-500 leading-snug mt-0.5">' + c.desc + '</div></div></div><span class="text-slate-400 font-black text-base shrink-0">›</span></button>').join('');
           bodyHtml = '<div class="space-y-3.5 py-1"><div><h1 class="text-lg font-black text-slate-900">Atendimento da Loja</h1><p class="text-xs text-slate-500">Operador logado: <strong>' + esc(operadorNome) + '</strong> • CNPJ ' + esc(getCompanyCnpj()) + '</p></div><div class="grid grid-cols-1 gap-3.5">' + homeCards + '</div></div>';
         } else if (state.mobileScreen === 'venda_cats') {
           const totalCar = state.carrinho.reduce((a, b) => a + b.precoVenda * b.qtd, 0);
@@ -1392,10 +1446,10 @@
 
         const navTabs = [['home', 'Início'], ['venda_cats', 'Vendas'], ['oficina', 'Oficina'], ['externos', 'Externos']].map(([idTab, lbl]) => {
           const active = state.mobileScreen === idTab || (idTab === 'venda_cats' && state.mobileScreen === 'venda_itens') || (idTab === 'oficina' && state.mobileScreen === 'nova_os');
-          return '<button type="button" data-action="go-mobile" data-screen="' + idTab + '" class="py-2 rounded-xl text-[11px] font-bold cursor-pointer ' + (active ? 'bg-blue-50 text-[#1B75BC] font-black' : 'text-slate-500') + '">' + lbl + '</button>';
+          return '<button type="button" data-action="go-mobile" data-screen="' + idTab + '" class="py-2 rounded-xl text-[11px] font-bold cursor-pointer ' + (active ? (isDark ? 'bg-[#111827] text-sky-400 font-black border-t-2 border-sky-400 rounded-b-none' : 'bg-blue-50 text-[#1B75BC] font-black') : 'text-slate-500') + '">' + lbl + '</button>';
         }).join('');
 
-        return '<div class="flex-1 flex items-center justify-center p-2 sm:p-5"><div class="w-full max-w-[430px] min-h-[750px] bg-slate-50 rounded-[2rem] border-[6px] border-slate-900 shadow-2xl flex flex-col overflow-hidden">' + renderInstallBanner('mobile') + '<div class="bg-white px-4 py-3 border-b border-slate-200 space-y-2"><div class="flex items-center justify-between gap-2">' + brandLogoHtml(true) + '<div class="flex items-center gap-1.5"><button type="button" data-action="open-pass-modal" class="text-[10px] font-extrabold bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg cursor-pointer">Alterar Senha</button><button type="button" data-action="logout" class="text-[10px] font-extrabold bg-red-50 hover:bg-red-100 text-red-700 px-2.5 py-1.5 rounded-lg cursor-pointer">Sair</button></div></div><div class="flex items-center justify-between text-[11px]"><button type="button" data-action="go-mobile" data-screen="home" class="font-extrabold text-[#1B75BC] hover:underline cursor-pointer">⌂ Tela Inicial</button><div class="flex items-center gap-1.5">' + cloudBadgeHtml() + '<span class="text-slate-700 font-bold">● ' + esc(operadorNome) + '</span></div></div>' + cloudErrorDetailHtml() + '</div><div class="flex-1 overflow-y-auto p-4 space-y-4">' + bodyHtml + '</div><nav class="bg-white border-t border-slate-200 px-2 py-1.5 grid grid-cols-4 gap-1">' + navTabs + '</nav></div></div>';
+        return '<div class="flex-1 w-full bg-slate-50 flex flex-col min-h-screen">' + renderInstallBanner('mobile') + '<div class="bg-white px-4 py-3 border-b border-slate-200 space-y-2"><div class="flex items-center justify-between gap-2">' + brandLogoHtml(true) + '<div class="flex items-center gap-1.5"><button type="button" data-action="open-pass-modal" class="text-[10px] font-extrabold bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg cursor-pointer">Alterar Senha</button><button type="button" data-action="logout" class="text-[10px] font-extrabold bg-red-50 hover:bg-red-100 text-red-700 px-2.5 py-1.5 rounded-lg cursor-pointer">Sair</button></div></div><div class="flex items-center justify-between text-[11px]"><button type="button" data-action="go-mobile" data-screen="home" class="font-extrabold text-[#1B75BC] hover:underline cursor-pointer">⌂ Tela Inicial</button><div class="flex items-center gap-1.5">' + cloudBadgeHtml() + '<span class="text-slate-700 font-bold">● ' + esc(operadorNome) + '</span></div></div>' + cloudErrorDetailHtml() + '</div><div class="flex-1 overflow-y-auto p-4 pb-20 space-y-4">' + bodyHtml + '</div><nav class="fixed bottom-0 left-0 right-0 z-20 bg-white border-t border-slate-200 px-2 py-1.5 grid grid-cols-4 gap-1">' + navTabs + '</nav></div>';
       }
 
       function renderPc() {
@@ -1574,7 +1628,13 @@
           const pixCfg = state.db.pixConfig || { chaveAleatoria: '', recebedor: '', cidade: '' };
           const admCfg = state.db.adminAuth || { login: 'admin', senha: '1234', nome: 'Administrador' };
           const empCfg = getCompanyInfo();
-          content = '<div class="flex flex-wrap items-center justify-between gap-2"><div><h1 class="text-xl font-black text-slate-900">Configurações da Empresa, Admin & Chave PIX</h1><p class="text-xs text-slate-500">Gerencie os dados da loja na impressão, o login/senha do administrador, a chave PIX aleatória e o caixa</p></div><button type="button" data-action="ask-zerar-caixa" class="inline-flex items-center gap-1.5 bg-red-600 hover:bg-red-700 text-white font-black text-xs px-4 py-2.5 rounded-xl shadow cursor-pointer">' + TRASH_SVG + '<span>Zerar Caixa</span></button></div><form id="form-empresa-config" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-3 items-end"><div><label class="text-xs font-bold text-slate-700 block mb-1">Nome da Empresa *</label><input name="nomeFantasia" type="text" required value="' + esc(empCfg.nomeFantasia) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">CNPJ da Empresa *</label><input name="cnpj" type="text" required value="' + esc(empCfg.cnpj) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Endereço da Loja</label><input name="endereco" type="text" value="' + esc(empCfg.endereco || '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Fone / WhatsApp</label><input name="fone" type="text" value="' + esc(empCfg.fone || '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Site</label><input name="site" type="text" value="' + esc(empCfg.site || '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-black text-xs py-2.5 px-4 rounded-xl cursor-pointer">Salvar Dados da Empresa</button></div></form><div class="grid grid-cols-1 lg:grid-cols-2 gap-5"><form id="form-admin-credentials" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3.5"><div class="flex items-center justify-between"><h2 class="text-sm font-black text-slate-900">Acesso do Administrador</h2><span class="text-[10px] font-black bg-slate-200 text-slate-700 px-2.5 py-0.5 rounded-full">ADMIN</span></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Nome de Exibição *</label><input name="adminNome" type="text" required value="' + esc(admCfg.nome) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Login do Administrador *</label><input name="adminLogin" type="text" required value="' + esc(admCfg.login) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Senha do Administrador *</label><input name="adminSenha" type="text" required minlength="4" value="' + esc(admCfg.senha) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/></div><button type="submit" class="w-full bg-[#1B75BC] hover:bg-[#155d96] text-white font-black text-xs py-3 px-4 rounded-xl cursor-pointer">Salvar Login e Senha do Admin</button></form><form id="form-pix-config" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3.5"><div class="flex items-center justify-between"><h2 class="text-sm font-black text-slate-900">Chave PIX Aleatória para Clientes</h2><span class="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">BALCÃO & RUA</span></div><p class="text-[11px] text-slate-600 leading-snug">Cole aqui a chave PIX aleatória da empresa. O QR Code e o Copia e Cola serão gerados automaticamente com essa chave e o valor da venda.</p><div><label class="text-xs font-bold text-slate-700 block mb-1">Chave PIX Aleatória *</label><input name="chaveAleatoria" type="text" required placeholder="Ex: 123e4567-e89b-12d3-a456-426614174000" value="' + esc(pixCfg.chaveAleatoria) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"><div><label class="text-xs font-bold text-slate-700 block mb-1">Nome do Recebedor</label><input name="recebedor" type="text" value="' + esc(pixCfg.recebedor) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Cidade</label><input name="cidade" type="text" value="' + esc(pixCfg.cidade) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div></div><button type="submit" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black text-xs py-3 px-4 rounded-xl cursor-pointer">Salvar Chave PIX Aleatória</button></form></div>';
+          const curTheme = state.db.themeMode || 'dark';
+          const themeBtns = [
+            ['dark', 'Escuro'],
+            ['light', 'Claro'],
+            ['system', 'Sistema']
+          ].map(([tVal, tLbl]) => '<button type="button" data-action="set-theme-mode" data-theme="' + tVal + '" class="px-4 py-2.5 rounded-xl text-xs font-black border cursor-pointer ' + (curTheme === tVal ? 'bg-[#1B75BC] text-white border-[#1B75BC]' : 'bg-white text-slate-700 border-slate-300') + '">' + tLbl + '</button>').join('');
+          content = '<div class="flex flex-wrap items-center justify-between gap-2"><div><h1 class="text-xl font-black text-slate-900">Configurações da Empresa, Admin & Chave PIX</h1><p class="text-xs text-slate-500">Gerencie o tema do sistema, dados da loja, login/senha do administrador, chave PIX aleatória e caixa</p></div><button type="button" data-action="ask-zerar-caixa" class="inline-flex items-center gap-1.5 bg-red-600 hover:bg-red-700 text-white font-black text-xs px-4 py-2.5 rounded-xl shadow cursor-pointer">' + TRASH_SVG + '<span>Zerar Caixa</span></button></div><div class="bg-slate-50 p-5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-3"><div><div class="text-sm font-black text-slate-900">Tema do Sistema</div><div class="text-xs text-slate-500">Escolha entre Escuro, Claro ou adaptar ao tema do aparelho (atual: <strong>' + esc(curTheme === 'dark' ? 'Escuro' : curTheme === 'light' ? 'Claro' : 'Sistema') + '</strong>)</div></div><div class="flex flex-wrap gap-2">' + themeBtns + '</div></div><form id="form-empresa-config" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-3 items-end"><div><label class="text-xs font-bold text-slate-700 block mb-1">Nome da Empresa *</label><input name="nomeFantasia" type="text" required value="' + esc(empCfg.nomeFantasia) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">CNPJ da Empresa *</label><input name="cnpj" type="text" required value="' + esc(empCfg.cnpj) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Endereço da Loja</label><input name="endereco" type="text" value="' + esc(empCfg.endereco || '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Fone / WhatsApp</label><input name="fone" type="text" value="' + esc(empCfg.fone || '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Site</label><input name="site" type="text" value="' + esc(empCfg.site || '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-black text-xs py-2.5 px-4 rounded-xl cursor-pointer">Salvar Dados da Empresa</button></div></form><div class="grid grid-cols-1 lg:grid-cols-2 gap-5"><form id="form-admin-credentials" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3.5"><div class="flex items-center justify-between"><h2 class="text-sm font-black text-slate-900">Acesso do Administrador</h2><span class="text-[10px] font-black bg-slate-200 text-slate-700 px-2.5 py-0.5 rounded-full">ADMIN</span></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Nome de Exibição *</label><input name="adminNome" type="text" required value="' + esc(admCfg.nome) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Login do Administrador *</label><input name="adminLogin" type="text" required value="' + esc(admCfg.login) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Senha do Administrador *</label><input name="adminSenha" type="text" required minlength="4" value="' + esc(admCfg.senha) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/></div><button type="submit" class="w-full bg-[#1B75BC] hover:bg-[#155d96] text-white font-black text-xs py-3 px-4 rounded-xl cursor-pointer">Salvar Login e Senha do Admin</button></form><form id="form-pix-config" class="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3.5"><div class="flex items-center justify-between"><h2 class="text-sm font-black text-slate-900">Chave PIX Aleatória para Clientes</h2><span class="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">BALCÃO & RUA</span></div><p class="text-[11px] text-slate-600 leading-snug">Cole aqui a chave PIX aleatória da empresa. O QR Code e o Copia e Cola serão gerados automaticamente com essa chave e o valor da venda.</p><div><label class="text-xs font-bold text-slate-700 block mb-1">Chave PIX Aleatória *</label><input name="chaveAleatoria" type="text" required placeholder="Ex: 123e4567-e89b-12d3-a456-426614174000" value="' + esc(pixCfg.chaveAleatoria) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-mono font-bold bg-white"/></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"><div><label class="text-xs font-bold text-slate-700 block mb-1">Nome do Recebedor</label><input name="recebedor" type="text" value="' + esc(pixCfg.recebedor) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-xs font-bold text-slate-700 block mb-1">Cidade</label><input name="cidade" type="text" value="' + esc(pixCfg.cidade) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs bg-white"/></div></div><button type="submit" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black text-xs py-3 px-4 rounded-xl cursor-pointer">Salvar Chave PIX Aleatória</button></form></div>';
         }
 
         return '<div class="flex-1 max-w-7xl w-full mx-auto bg-white border-x border-slate-200 flex flex-col lg:flex-row"><aside class="w-full lg:w-64 bg-slate-50 border-b lg:border-b-0 lg:border-r border-slate-200 p-4 space-y-4">' + brandLogoHtml(false) + '<div class="flex lg:flex-col gap-1.5 overflow-x-auto pb-1 lg:pb-0">' + tabs + '</div></aside><div class="flex-1 p-4 sm:p-5 lg:p-7 space-y-5 overflow-y-auto">' + content + '</div></div>';
@@ -1730,9 +1790,10 @@
       }
 
       function render() {
+        applyThemeClass();
         const root = document.getElementById('root');
         if (!root) return;
-        const toastHtml = state.toast ? '<div class="fixed bottom-4 right-4 z-50 bg-slate-900 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-xl border border-slate-700 no-print">✓ ' + esc(state.toast) + '</div>' : '';
+        const toastHtml = state.toast ? '<div class="fixed bottom-16 right-4 z-50 bg-slate-900 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-xl border border-slate-700 no-print">✓ ' + esc(state.toast) + '</div>' : '';
         if (!state.sessao) { root.innerHTML = renderLogin() + renderModals() + toastHtml; return; }
         const isAdmin = state.sessao.role === 'admin';
         const headerHtml = isAdmin
@@ -1954,7 +2015,16 @@
         const act = el.getAttribute('data-action'); const id = el.getAttribute('data-id');
 
         if (act === 'sync-now') syncFromCloud(true);
-        else if (act === 'open-nao-executado') {
+        else if (act === 'set-theme-mode') {
+          const tm = el.getAttribute('data-theme');
+          if (['dark', 'light', 'system'].includes(String(tm || ''))) {
+            state.db.themeMode = tm;
+            applyThemeClass();
+            saveDb();
+            render();
+            notify('Tema atualizado para ' + (tm === 'dark' ? 'Escuro' : tm === 'light' ? 'Claro' : 'Sistema') + '!');
+          }
+        } else if (act === 'open-nao-executado') {
           state.naoExecutadoVisitaId = id;
           render();
         } else if (act === 'open-reagendar') {
