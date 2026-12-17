@@ -46,6 +46,8 @@
     body.theme-dark .text-slate-500 { color: #94a3b8 !important; }
     body.theme-dark .border-slate-200 { border-color: #1e293b !important; }
     body.theme-dark .border-slate-300 { border-color: #334155 !important; }
+    body.theme-dark thead th { background-color: #111827 !important; color: #94a3b8 !important; }
+    body.theme-dark tbody tr:hover { background-color: rgba(30, 41, 59, 0.45) !important; }
     body.theme-dark input, body.theme-dark select, body.theme-dark textarea {
       background-color: #0f172a !important;
       color: #f8fafc !important;
@@ -88,7 +90,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.16-v38';
+      const APP_BUILD_ID = '2026.12.16-v39';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -166,6 +168,11 @@
       const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       const cloneData = (obj) => JSON.parse(JSON.stringify(obj));
       const parseTimestamp = (iso) => { const ms = iso ? new Date(iso).getTime() : 0; return Number.isNaN(ms) ? 0 : ms; };
+      const parseMoneyInput = (raw) => {
+        const cleaned = String(raw == null ? '' : raw).trim().replace(/\s+/g, '').replace(',', '.');
+        const n = parseFloat(cleaned);
+        return Number.isFinite(n) && n > 0 ? n : 0;
+      };
       const fmtDate = (iso) => {
         if (!iso) return '-';
         const d = new Date(iso);
@@ -244,6 +251,18 @@
         try { if (navigator.clipboard) navigator.clipboard.writeText(txt); } catch (err) {}
         notify(msg);
       };
+
+      function normalizePhoneBr(phoneRaw) {
+        let digits = String(phoneRaw || '').replace(/\D/g, '');
+        if (!digits) return '';
+        if (digits.startsWith('55') && digits.length >= 12) {
+          const rest = digits.slice(2).replace(/^0+/, '');
+          return '55' + rest;
+        }
+        digits = digits.replace(/^0+/, '');
+        if (digits.length >= 10) return '55' + digits;
+        return '';
+      }
 
       function isDarkThemeActive(themeMode) {
         const mode = themeMode || (state && state.db && state.db.themeMode) || 'dark';
@@ -341,24 +360,37 @@
         } else initErrorMsg = 'Biblioteca do Supabase não carregou (verifique a internet).';
       } catch (err) { supabaseClient = null; initErrorMsg = (err && err.message) || 'Erro ao inicializar cliente Supabase.'; }
 
+      let cachedLogoShapes = null;
+      function getLogoShapes() {
+        if (cachedLogoShapes) return cachedLogoShapes;
+        const wrap = document.createElement('div');
+        wrap.innerHTML = '<svg viewBox="0 0 64 64">' + LOGO_PATHS + '</svg>';
+        cachedLogoShapes = Array.from(wrap.querySelectorAll('path,rect')).map((el) => {
+          const tag = el.tagName.toLowerCase();
+          const fill = el.getAttribute('fill') || '#000';
+          if (tag === 'path') {
+            return { type: 'path', fill, path2d: new Path2D(el.getAttribute('d') || '') };
+          }
+          return {
+            type: 'rect',
+            fill,
+            x: Number(el.getAttribute('x') || 0),
+            y: Number(el.getAttribute('y') || 0),
+            w: Number(el.getAttribute('width') || 0),
+            h: Number(el.getAttribute('height') || 0)
+          };
+        });
+        return cachedLogoShapes;
+      }
+
       function drawBrandLogoOnCtx(ctx, x, y, size) {
         ctx.save();
         ctx.translate(x, y);
         ctx.scale(size / 64, size / 64);
-        const wrap = document.createElement('div');
-        wrap.innerHTML = '<svg viewBox="0 0 64 64">' + LOGO_PATHS + '</svg>';
-        wrap.querySelectorAll('path,rect').forEach((el) => {
-          ctx.fillStyle = el.getAttribute('fill') || '#000';
-          if (el.tagName.toLowerCase() === 'path') {
-            ctx.fill(new Path2D(el.getAttribute('d') || ''));
-          } else {
-            ctx.fillRect(
-              Number(el.getAttribute('x') || 0),
-              Number(el.getAttribute('y') || 0),
-              Number(el.getAttribute('width') || 0),
-              Number(el.getAttribute('height') || 0)
-            );
-          }
+        getLogoShapes().forEach((sh) => {
+          ctx.fillStyle = sh.fill;
+          if (sh.type === 'path') ctx.fill(sh.path2d);
+          else ctx.fillRect(sh.x, sh.y, sh.w, sh.h);
         });
         ctx.restore();
       }
@@ -417,10 +449,19 @@
           funcionarios: Array.isArray(p.funcionarios)
             ? p.funcionarios.map((f, idx) => ({ ...f, login: f.login || slugifyLogin(f.nome || 'user' + (idx + 1)), senha: f.senha || '1234', ativo: f.ativo !== false }))
             : cloneData(INITIAL_DB.funcionarios),
-          produtos: Array.isArray(p.produtos) ? p.produtos : cloneData(INITIAL_DB.produtos),
+          produtos: Array.isArray(p.produtos)
+            ? p.produtos.map((pr) => ({
+                ...pr,
+                estoqueAtual: Math.max(0, parseInt(String(pr.estoqueAtual || 0), 10) || 0),
+                estoqueMinimo: Math.max(0, parseInt(String(pr.estoqueMinimo || 0), 10) || 0),
+                precoVenda: Math.max(0, Number(pr.precoVenda || 0) || 0),
+                precoCusto: Math.max(0, Number(pr.precoCusto || 0) || 0)
+              }))
+            : cloneData(INITIAL_DB.produtos),
           ordensServico: Array.isArray(p.ordensServico) ? p.ordensServico : [],
           visitas: Array.isArray(p.visitas) ? p.visitas.map((v) => ({
             ...v,
+            valorServico: Math.max(0, Number(v.valorServico || 0) || 0),
             clienteDoc: v.clienteDoc ? String(v.clienteDoc) : '',
             empresaNome: v.empresaNome ? String(v.empresaNome) : '',
             itensVenda: Array.isArray(v.itensVenda) ? v.itensVenda : [],
@@ -431,7 +472,17 @@
             naoExecutadoEm: v.naoExecutadoEm || null,
             naoExecutadoPor: v.naoExecutadoPor || null
           })) : [],
-          vendas: Array.isArray(p.vendas) ? p.vendas.map((v) => ({ ...v, clienteDoc: v.clienteDoc ? String(v.clienteDoc) : '', tipoPessoa: v.tipoPessoa || 'pf', boletoVencimento: v.boletoVencimento || '', boletoFone: v.boletoFone || '', boletoEndereco: v.boletoEndereco || '', desconto: Number(v.desconto || 0) || 0, subtotal: Number(v.subtotal || v.valorTotal || 0) || 0 })) : [],
+          vendas: Array.isArray(p.vendas) ? p.vendas.map((v) => ({
+            ...v,
+            clienteDoc: v.clienteDoc ? String(v.clienteDoc) : '',
+            tipoPessoa: v.tipoPessoa || 'pf',
+            boletoVencimento: v.boletoVencimento || '',
+            boletoFone: v.boletoFone || '',
+            boletoEndereco: v.boletoEndereco || '',
+            desconto: Math.max(0, Number(v.desconto || 0) || 0),
+            subtotal: Math.max(0, Number(v.subtotal || v.valorTotal || 0) || 0),
+            valorTotal: Math.max(0, Number(v.valorTotal || 0) || 0)
+          })) : [],
           alertasAoVivo: Array.isArray(p.alertasAoVivo) ? p.alertasAoVivo : [],
           auditoria: Array.isArray(p.auditoria) ? p.auditoria : []
         };
@@ -565,8 +616,7 @@
       const getPixKey = () => (state.db.pixConfig && state.db.pixConfig.chaveAleatoria ? String(state.db.pixConfig.chaveAleatoria).trim() : '');
 
       function buildWhatsUrl(phoneRaw, texto) {
-        const digits = String(phoneRaw || '').replace(/\D/g, '');
-        const fullPhone = digits ? (digits.startsWith('55') ? digits : '55' + digits) : '';
+        const fullPhone = normalizePhoneBr(phoneRaw);
         return (fullPhone ? 'https://wa.me/' + fullPhone : 'https://wa.me/') + (texto ? '?text=' + encodeURIComponent(texto) : '');
       }
 
@@ -595,12 +645,23 @@
         const tmp = document.createElement('canvas');
         tmp.width = 10; tmp.height = 10;
         const tctx = tmp.getContext('2d');
-        tctx.font = '500 12px Inter, sans-serif';
+        tctx.font = '500 11px Inter, sans-serif';
 
         const prepared = (docModel.sections || []).map((sec) => {
           if (sec.type === 'table') {
-            const rows = sec.rows || [];
-            return { type: 'table', headers: sec.headers || [], widths: sec.widths || [], rows, height: 24 + Math.max(1, rows.length) * 22 };
+            const colWidths = sec.widths && sec.widths.length === (sec.headers || []).length
+              ? sec.widths
+              : (sec.headers || []).map(() => innerW / Math.max(1, (sec.headers || []).length));
+            const rowsWrapped = (sec.rows || []).map((rowCells) => {
+              const cellsLines = rowCells.map((cell, idx) => {
+                const cw = Math.max(30, (colWidths[idx] || 60) - 10);
+                return wrapCanvasText(tctx, cell == null ? '' : String(cell), cw);
+              });
+              const maxLines = Math.max(1, ...cellsLines.map((cl) => cl.length));
+              return { cellsLines, rowH: maxLines * 15 + 7 };
+            });
+            const bodyH = rowsWrapped.reduce((a, r) => a + r.rowH, 0);
+            return { type: 'table', headers: sec.headers || [], widths: colWidths, rowsWrapped, height: 22 + Math.max(22, bodyH) };
           }
           if (sec.type === 'grid2') {
             const items = sec.items || [];
@@ -680,9 +741,7 @@
         let y = 98;
         prepared.forEach((sec) => {
           if (sec.type === 'table') {
-            const colWidths = sec.widths.length === sec.headers.length
-              ? sec.widths
-              : sec.headers.map(() => innerW / Math.max(1, sec.headers.length));
+            const colWidths = sec.widths;
             ctx.fillStyle = '#f1f5f9';
             ctx.fillRect(pad, y, innerW, 22);
             ctx.strokeStyle = '#94a3b8';
@@ -692,7 +751,7 @@
             ctx.fillStyle = '#0f172a';
             ctx.font = '800 10px Inter, sans-serif';
             sec.headers.forEach((h, idx) => {
-              ctx.fillText(String(h || ''), cx + 6, y + 15);
+              ctx.fillText(String(h || ''), cx + 5, y + 15);
               if (idx > 0) {
                 ctx.beginPath(); ctx.moveTo(cx, y); ctx.lineTo(cx, y + 22); ctx.stroke();
               }
@@ -700,20 +759,22 @@
             });
             y += 22;
 
-            sec.rows.forEach((rowCells) => {
+            sec.rowsWrapped.forEach((rw) => {
               ctx.strokeStyle = '#cbd5e1';
-              ctx.strokeRect(pad, y, innerW, 22);
+              ctx.strokeRect(pad, y, innerW, rw.rowH);
               let rx = pad;
               ctx.fillStyle = '#0f172a';
               ctx.font = '500 11px Inter, sans-serif';
-              rowCells.forEach((cell, idx) => {
-                ctx.fillText(String(cell == null ? '' : cell).slice(0, 48), rx + 6, y + 15);
+              rw.cellsLines.forEach((cLines, idx) => {
+                cLines.forEach((lnText, lIdx) => {
+                  ctx.fillText(lnText, rx + 5, y + 14 + lIdx * 15);
+                });
                 if (idx > 0) {
-                  ctx.beginPath(); ctx.moveTo(rx, y); ctx.lineTo(rx, y + 22); ctx.stroke();
+                  ctx.beginPath(); ctx.moveTo(rx, y); ctx.lineTo(rx, y + rw.rowH); ctx.stroke();
                 }
                 rx += colWidths[idx];
               });
-              y += 22;
+              y += rw.rowH;
             });
             y += 8;
             return;
@@ -824,40 +885,48 @@
         const whatsUrl = buildWhatsUrl(phoneRaw, '');
 
         const triggerDownload = () => {
-          const a = document.createElement('a');
-          a.href = dataUrl;
-          a.download = fileName;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
+          try {
+            const a = document.createElement('a');
+            a.href = dataUrl;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+          } catch (err) {}
         };
 
-        canvas.toBlob((blob) => {
-          const file = blob ? new File([blob], fileName, { type: 'image/png' }) : null;
-          if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
-            navigator.share({
-              title: (docModel.badge || 'OS') + ' ' + (docModel.code || ''),
-              files: [file]
-            }).then(() => {
-              notify('Imagem compartilhada!');
-            }).catch(() => {
-              triggerDownload();
-              try { window.open(whatsUrl, '_blank', 'noopener,noreferrer'); } catch (err) {}
-              notify('Imagem baixada! Anexe na conversa do cliente.');
-            });
-            return;
-          }
+        try {
+          canvas.toBlob((blob) => {
+            const file = blob ? new File([blob], fileName, { type: 'image/png' }) : null;
+            if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+              navigator.share({
+                title: (docModel.badge || 'OS') + ' ' + (docModel.code || ''),
+                files: [file]
+              }).then(() => {
+                notify('Imagem compartilhada!');
+              }).catch(() => {
+                triggerDownload();
+                try { window.open(whatsUrl, '_blank', 'noopener,noreferrer'); } catch (err) {}
+                notify('Imagem baixada! Anexe na conversa do cliente.');
+              });
+              return;
+            }
 
+            triggerDownload();
+            try {
+              window.open(whatsUrl, '_blank', 'noopener,noreferrer');
+            } catch (err) {}
+            state.reciboOsId = null;
+            state.reciboVisitaId = null;
+            state.reciboVendaId = null;
+            render();
+            notify('WhatsApp aberto e imagem baixada para anexar!');
+          }, 'image/png');
+        } catch (err) {
           triggerDownload();
-          try {
-            window.open(whatsUrl, '_blank', 'noopener,noreferrer');
-          } catch (err) {}
-          state.reciboOsId = null;
-          state.reciboVisitaId = null;
-          state.reciboVendaId = null;
-          render();
-          notify('WhatsApp aberto e imagem baixada para anexar!');
-        }, 'image/png');
+          try { window.open(whatsUrl, '_blank', 'noopener,noreferrer'); } catch (e2) {}
+          notify('Imagem baixada!');
+        }
       }
 
       function getOsOficinaDocModel(os) {
@@ -998,7 +1067,7 @@
       }
 
       function getDescontoNumerico(subtotal) {
-        const raw = Math.max(0, parseFloat(String(state.descontoVenda || '0').replace(',', '.')) || 0);
+        const raw = parseMoneyInput(state.descontoVenda);
         return Math.min(subtotal, raw);
       }
 
@@ -1035,7 +1104,7 @@
         state.db.alertasAoVivo = state.db.alertasAoVivo.slice(0, 40);
       }
 
-      const calcVisitaTotal = (visitaBase) => Number((visitaBase && visitaBase.valorServico) || 0) || 0;
+      const calcVisitaTotal = (visitaBase) => Math.max(0, Number((visitaBase && visitaBase.valorServico) || 0) || 0);
 
       function getServicosExternosExecutados() {
         return (state.db.visitas || [])
@@ -1075,7 +1144,7 @@
           responsavel: os.recebidoPor || '-',
           concluidoPor: os.entreguePor || '-',
           statusLabel: (STATUS_OS[os.status] && STATUS_OS[os.status].label) || os.status || '-',
-          valor: Number(os.valorOrcamento || 0) || 0,
+          valor: Math.max(0, Number(os.valorOrcamento || 0) || 0),
           dataEntradaTexto: fmtDate(os.dataEntrada),
           dataSaidaTexto: os.dataEntrega ? fmtDate(os.dataEntrega) : 'Em aberto / Não entregue',
           printAction: 'print-os',
@@ -1372,7 +1441,7 @@
           const dadosClientePadrao = state.metodoVenda === 'boleto'
             ? renderBoletoBox(totalCar.toFixed(2), 'Balcão')
             : '<input id="input-cliente-venda" type="text" placeholder="Nome do cliente (opcional)" value="' + esc(state.clienteVenda) + '" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/><input id="input-cliente-doc-venda" type="text" placeholder="CPF ou CNPJ do cliente (opcional)" value="' + esc(state.clienteDocVenda) + '" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white"/>';
-          bodyHtml = '<div class="space-y-3"><button type="button" data-action="back-venda-itens" class="text-xs font-bold text-[#1B75BC] cursor-pointer">← Voltar aos produtos</button><div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-1.5">' + resumo + '<div class="pt-1.5 border-t border-slate-100 flex justify-between text-xs text-slate-600"><span>Subtotal:</span><span>' + brl(subtotalCar) + '</span></div>' + (descVal > 0 ? '<div class="flex justify-between text-xs font-bold text-emerald-700"><span>Desconto:</span><span>- ' + brl(descVal) + '</span></div>' : '') + '<div class="pt-1.5 border-t border-slate-100 flex justify-between items-center"><span class="text-xs font-bold text-slate-600">Total a Pagar:</span><span class="text-lg font-black text-[#1B75BC]">' + brl(totalCar) + '</span></div></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Desconto (R$)</label><input id="input-desconto-venda" type="number" step="0.01" min="0" placeholder="0,00" value="' + esc(state.descontoVenda) + '" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white"/></div><div class="grid grid-cols-2 gap-2">' + metodos + '</div>' + dadosClientePadrao + (state.metodoVenda === 'pix' ? renderPixPaymentBox(totalCar.toFixed(2), 'Balcão') : '') + '<button type="button" data-action="confirm-venda" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black py-3.5 px-4 rounded-2xl text-xs shadow cursor-pointer">Confirmar Pagamento e Gerar Nota</button><button type="button" data-action="cancel-venda" class="w-full bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-extrabold py-2.5 px-4 rounded-2xl text-xs cursor-pointer">Cancelar Compra</button></div>';
+          bodyHtml = '<div class="space-y-3"><button type="button" data-action="back-venda-itens" class="text-xs font-bold text-[#1B75BC] cursor-pointer">← Voltar aos produtos</button><div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-1.5">' + resumo + '<div class="pt-1.5 border-t border-slate-100 flex justify-between text-xs text-slate-600"><span>Subtotal:</span><span>' + brl(subtotalCar) + '</span></div>' + (descVal > 0 ? '<div class="flex justify-between text-xs font-bold text-emerald-700"><span>Desconto:</span><span>- ' + brl(descVal) + '</span></div>' : '') + '<div class="pt-1.5 border-t border-slate-100 flex justify-between items-center"><span class="text-xs font-bold text-slate-600">Total a Pagar:</span><span class="text-lg font-black text-[#1B75BC]">' + brl(totalCar) + '</span></div></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Desconto (R$)</label><input id="input-desconto-venda" type="text" inputmode="decimal" placeholder="0,00" value="' + esc(state.descontoVenda) + '" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold bg-white"/></div><div class="grid grid-cols-2 gap-2">' + metodos + '</div>' + dadosClientePadrao + (state.metodoVenda === 'pix' ? renderPixPaymentBox(totalCar.toFixed(2), 'Balcão') : '') + '<button type="button" data-action="confirm-venda" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black py-3.5 px-4 rounded-2xl text-xs shadow cursor-pointer">Confirmar Pagamento e Gerar Nota</button><button type="button" data-action="cancel-venda" class="w-full bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-extrabold py-2.5 px-4 rounded-2xl text-xs cursor-pointer">Cancelar Compra</button></div>';
         } else if (state.mobileScreen === 'oficina') {
           const abertas = state.db.ordensServico.filter((o) => o.status !== 'entregue').length;
           const cardsOs = state.db.ordensServico.length
@@ -1527,7 +1596,7 @@
             '<div><h1 class="text-xl font-black text-slate-900">Calendário de Serviços Executados na Rua</h1><p class="text-xs text-slate-500">Clique em uma data no calendário para ver apenas as ordens de serviço externas executadas naquele dia</p></div>' +
             '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
             '<div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 space-y-3">' +
-            '<div class="flex items-center justify-between gap-2"><button type="button" data-action="cal-prev-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">‹</button><div class="text-xs font-black text-slate-900">' + esc(fmtMonthTitle(ym)) + '</div><div class="flex gap-1"><button type="button" data-action="cal-today" class="px-2.5 py-1.5 rounded-xl bg-blue-50 text-[#1B75BC] text-[10px] font-black cursor-pointer">Hoje</button><button type="button" data-action="cal-next-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">›</button></div></div>' +
+            '<div class="flex items-center justify-between gap-2"><button type="button" data-action="cal-prev-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">‹</button><div class="text-xs font-black text-slate-900">' + esc(fmtMonthTitle(ym)) + '</div><div class="flex gap-1"><button type="button" data-action="cal-today" class="px-2 py-1.5 rounded-xl bg-blue-50 text-[#1B75BC] text-[10px] font-black cursor-pointer">Hoje</button><button type="button" data-action="cal-next-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">›</button></div></div>' +
             '<div class="grid grid-cols-7 gap-1">' + weekHeaders + '</div>' +
             '<div class="grid grid-cols-7 gap-1">' + dayCells + '</div>' +
             '</div>' +
@@ -1789,6 +1858,22 @@
         return html;
       }
 
+      function closeAllModals() {
+        state.confirmAction = null; state.naoExecutadoVisitaId = null; state.reagendarVisitaId = null;
+        state.editFuncId = null; state.confirmDeleteFuncId = null;
+        state.showInstallHelpModal = false; state.inviteModal = null; state.showPassModal = false;
+        state.reciboOsId = null; state.reciboVendaId = null; state.reciboVisitaId = null;
+        state.editProdutoId = null; state.editProdutoImagem = ''; state.confirmDeleteProdId = null;
+        state.orcOsId = null; state.whatsModal = null;
+      }
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeAllModals();
+          render();
+        }
+      });
+
       function render() {
         applyThemeClass();
         const root = document.getElementById('root');
@@ -1806,8 +1891,8 @@
         if (!func) return;
         const link = getInviteUrl(func.login);
         const mensagem = 'Olá ' + func.nome + '! Seu acesso ao aplicativo da ' + getCompanyName() + ' (CNPJ ' + getCompanyCnpj() + ') foi criado:\nLink: ' + link + '\nLogin: ' + func.login + '\nSenha: ' + func.senha;
-        const cleanPhone = String(func.celular || '').replace(/\D/g, '');
-        state.inviteModal = { nome: func.nome, login: func.login, senha: func.senha, link, mensagem, whatsUrl: (cleanPhone ? 'https://wa.me/55' + cleanPhone : 'https://wa.me/') + '?text=' + encodeURIComponent(mensagem) };
+        const cleanPhone = normalizePhoneBr(func.celular).replace(/^55/, '');
+        state.inviteModal = { nome: func.nome, login: func.login, senha: func.senha, link, mensagem, whatsUrl: buildWhatsUrl(cleanPhone, mensagem) };
       }
 
       document.addEventListener('change', (e) => {
@@ -1972,19 +2057,19 @@
           pushPcAlert('Entrada Oficina • ' + num, modelo + ' (' + clienteNome + ') • Recebeu: ' + operador, 'OS');
           state.fotosOs = []; state.mobileScreen = 'oficina'; state.reciboOsId = novaOs.id; saveDb(); render(); notify(num + ' gerada por ' + operador + '!');
         } else if (form.id === 'form-novo-produto') {
-          const nome = String(fd.get('nome') || '').trim(); const categoria = String(fd.get('categoria') || 'refis'); const venda = parseFloat(String(fd.get('precoVenda') || '0')) || 0; const custo = parseFloat(String(fd.get('precoCusto') || '0')) || 0; const estoque = Math.max(0, parseInt(String(fd.get('estoqueAtual') || '0'), 10) || 0); const comp = String(fd.get('compativel') || '').trim();
+          const nome = String(fd.get('nome') || '').trim(); const categoria = String(fd.get('categoria') || 'refis'); const venda = parseMoneyInput(fd.get('precoVenda')); const custo = parseMoneyInput(fd.get('precoCusto')); const estoque = Math.max(0, parseInt(String(fd.get('estoqueAtual') || '0'), 10) || 0); const comp = String(fd.get('compativel') || '').trim();
           if (!nome || venda <= 0) return;
           state.db.produtos.unshift({ id: 'p-' + Date.now(), nome, categoria, compativel: comp, precoCusto: custo, precoVenda: venda, estoqueAtual: estoque, estoqueMinimo: 4, imagem: state.novoProdutoImagem || '' });
           state.novoProdutoImagem = '';
           addAudit('produto', 'CRIOU PRODUTO', 'Administrador', '"' + nome + '" (' + categoria + ') • ' + brl(venda) + ' • Estoque: ' + estoque);
           saveDb(); render(); notify('Produto "' + nome + '" lançado!');
         } else if (form.id === 'form-edit-produto') {
-          const id = form.dataset.id; const nome = String(fd.get('nome') || '').trim(); const categoria = String(fd.get('categoria') || 'refis'); const venda = parseFloat(String(fd.get('precoVenda') || '0')) || 0; const custo = parseFloat(String(fd.get('precoCusto') || '0')) || 0; const est = Math.max(0, parseInt(String(fd.get('estoqueAtual') || '0'), 10) || 0); const comp = String(fd.get('compativel') || '').trim();
+          const id = form.dataset.id; const nome = String(fd.get('nome') || '').trim(); const categoria = String(fd.get('categoria') || 'refis'); const venda = parseMoneyInput(fd.get('precoVenda')); const custo = parseMoneyInput(fd.get('precoCusto')); const est = Math.max(0, parseInt(String(fd.get('estoqueAtual') || '0'), 10) || 0); const comp = String(fd.get('compativel') || '').trim();
           state.db.produtos = state.db.produtos.map((p) => (p.id === id ? { ...p, nome, categoria, precoVenda: venda, precoCusto: custo, estoqueAtual: est, compativel: comp, imagem: state.editProdutoImagem || '' } : p));
           addAudit('produto', 'EDITOU PRODUTO', 'Administrador', '"' + nome + '" • Valor: ' + brl(venda) + ' • Estoque: ' + est + ' un.');
           state.editProdutoId = null; state.editProdutoImagem = ''; state.confirmDeleteProdId = null; saveDb(); render(); notify('Produto "' + nome + '" atualizado!');
         } else if (form.id === 'form-agendar-visita') {
-          const clienteNome = String(fd.get('clienteNome') || '').trim(); const clienteWhatsapp = String(fd.get('clienteWhatsapp') || '').replace(/\D/g, ''); const clienteDoc = String(fd.get('clienteDoc') || '').trim(); const empresaNome = String(fd.get('empresaNome') || '').trim(); const endereco = String(fd.get('endereco') || '').trim(); const tipoServico = String(fd.get('tipoServico') || '').trim(); const produtoVendaId = String(fd.get('produtoVendaId') || '').trim(); const qtdVenda = Math.max(1, parseInt(String(fd.get('qtdVenda') || '1'), 10) || 1); const data = String(fd.get('data') || ''); const horario = String(fd.get('horario') || ''); const valorServico = Math.max(0, parseFloat(String(fd.get('valorServico') || '0')) || 0); const tecnico = String(fd.get('tecnicoResponsavel') || ''); const obs = String(fd.get('observacoes') || '').trim(); const pgtoPrev = String(fd.get('formaPagamentoPrevista') || '').trim(); const pgtoVenc = pgtoPrev === 'boleto' ? String(fd.get('pagamentoVencimento') || getDateOffsetStr(5)).trim() : '';
+          const clienteNome = String(fd.get('clienteNome') || '').trim(); const clienteWhatsapp = String(fd.get('clienteWhatsapp') || '').replace(/\D/g, ''); const clienteDoc = String(fd.get('clienteDoc') || '').trim(); const empresaNome = String(fd.get('empresaNome') || '').trim(); const endereco = String(fd.get('endereco') || '').trim(); const tipoServico = String(fd.get('tipoServico') || '').trim(); const produtoVendaId = String(fd.get('produtoVendaId') || '').trim(); const qtdVenda = Math.max(1, parseInt(String(fd.get('qtdVenda') || '1'), 10) || 1); const data = String(fd.get('data') || ''); const horario = String(fd.get('horario') || ''); const valorServico = parseMoneyInput(fd.get('valorServico')); const tecnico = String(fd.get('tecnicoResponsavel') || ''); const obs = String(fd.get('observacoes') || '').trim(); const pgtoPrev = String(fd.get('formaPagamentoPrevista') || '').trim(); const pgtoVenc = pgtoPrev === 'boleto' ? String(fd.get('pagamentoVencimento') || getDateOffsetStr(5)).trim() : '';
           if (!clienteNome || !endereco || !tipoServico) return;
           const itensVenda = [];
           if (produtoVendaId) { const prodSel = state.db.produtos.find((p) => p.id === produtoVendaId); if (prodSel) itensVenda.push({ produtoId: prodSel.id, nome: prodSel.nome, categoria: prodSel.categoria, qtd: qtdVenda, unitario: prodSel.precoVenda }); }
@@ -2003,7 +2088,7 @@
           addAudit('equipe', 'CRIOU FUNCIONÁRIO', 'Administrador', nome + ' (' + cargo + ') • Login: ' + loginGerado);
           saveDb(); openFuncionarioInvite(novoFunc); render(); notify('Conta criada para ' + nome + '!');
         } else if (form.id === 'form-edit-orc') {
-          const id = form.dataset.id; const laudo = String(fd.get('laudoTecnico') || '').trim(); const val = Math.max(0, parseFloat(String(fd.get('valorOrcamento') || '0')) || 0);
+          const id = form.dataset.id; const laudo = String(fd.get('laudoTecnico') || '').trim(); const val = parseMoneyInput(fd.get('valorOrcamento'));
           state.db.ordensServico = state.db.ordensServico.map((o) => (o.id === id ? { ...o, laudoTecnico: laudo, valorOrcamento: val, status: val > 0 ? 'orcamento_enviado' : o.status } : o));
           state.orcOsId = null; saveDb(); render(); notify('Orçamento atualizado!');
         }
@@ -2096,11 +2181,22 @@
         else if (act === 'cart-add' || act === 'cart-inc') {
           const prod = state.db.produtos.find((p) => p.id === id); if (!prod || prod.estoqueAtual <= 0) return;
           const ex = state.carrinho.find((i) => i.id === id);
-          if (ex) { if (ex.qtd < prod.estoqueAtual) ex.qtd += 1; } else state.carrinho.push({ ...prod, qtd: 1 });
+          if (ex) { if (ex.qtd < prod.estoqueAtual) ex.qtd += 1; else ex.qtd = prod.estoqueAtual; } else state.carrinho.push({ ...prod, qtd: 1 });
           render();
         } else if (act === 'cart-dec') { state.carrinho = state.carrinho.map((i) => (i.id === id ? { ...i, qtd: i.qtd - 1 } : i)).filter((i) => i.qtd > 0); render(); }
-        else if (act === 'go-checkout') { if (state.carrinho.length) { state.mobileScreen = 'venda_itens'; state.checkout = true; if (!state.boletoVencimentoVenda) state.boletoVencimentoVenda = getDateOffsetStr(5); render(); } }
-        else if (act === 'back-venda-itens') { state.checkout = false; render(); }
+        else if (act === 'go-checkout') {
+          if (state.carrinho.length) {
+            state.carrinho = state.carrinho
+              .map((i) => {
+                const lp = state.db.produtos.find((p) => p.id === i.id);
+                const maxQ = lp ? Math.max(0, lp.estoqueAtual) : 0;
+                return maxQ > 0 ? { ...i, precoVenda: lp.precoVenda, qtd: Math.min(i.qtd, maxQ) } : null;
+              })
+              .filter(Boolean);
+            if (!state.carrinho.length) { notify('Itens do carrinho ficaram sem estoque.'); render(); return; }
+            state.mobileScreen = 'venda_itens'; state.checkout = true; if (!state.boletoVencimentoVenda) state.boletoVencimentoVenda = getDateOffsetStr(5); render();
+          }
+        } else if (act === 'back-venda-itens') { state.checkout = false; render(); }
         else if (act === 'cancel-venda') {
           limparCompraEmAndamento();
           state.mobileScreen = 'venda_cats';
@@ -2167,7 +2263,15 @@
         } else if (act === 'open-pgto-ext') {
           const vis = state.db.visitas.find((v) => v.id === id); if (!vis) return;
           const isTravado = Boolean(vis.formaPagamentoTravada && vis.formaPagamentoPrevista);
-          state.visitaPagamentoId = id; state.extItensDraft = cloneData(Array.isArray(vis.itensVenda) ? vis.itensVenda : []);
+          state.visitaPagamentoId = id;
+          const rawDraft = Array.isArray(vis.itensVenda) ? vis.itensVenda : [];
+          state.extItensDraft = rawDraft
+            .map((it) => {
+              const lp = state.db.produtos.find((p) => p.id === it.produtoId);
+              const maxQ = lp ? Math.max(0, lp.estoqueAtual) : 0;
+              return maxQ > 0 ? { ...it, qtd: Math.min(it.qtd, maxQ) } : null;
+            })
+            .filter(Boolean);
           state.extAddProdId = state.db.produtos[0] ? state.db.produtos[0].id : '';
           state.metodoExterno = isTravado ? vis.formaPagamentoPrevista : 'pix';
           render();
@@ -2247,12 +2351,8 @@
         else if (act === 'copy-whats') { if (state.whatsModal) copyTextSafe(state.whatsModal.texto, 'Texto copiado!'); }
         else if (act === 'window-print') window.print();
         else if (act === 'close-modals') {
-          state.confirmAction = null; state.naoExecutadoVisitaId = null; state.reagendarVisitaId = null;
-          state.editFuncId = null; state.confirmDeleteFuncId = null;
-          state.showInstallHelpModal = false; state.inviteModal = null; state.showPassModal = false;
-          state.reciboOsId = null; state.reciboVendaId = null; state.reciboVisitaId = null;
-          state.editProdutoId = null; state.editProdutoImagem = ''; state.confirmDeleteProdId = null;
-          state.orcOsId = null; state.whatsModal = null; render();
+          closeAllModals();
+          render();
         }
       });
 
