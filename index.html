@@ -90,7 +90,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.17-v43';
+      const APP_BUILD_ID = '2026.12.17-v44';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -261,6 +261,19 @@
         const base = window.location.origin + window.location.pathname;
         return base + (base.includes('?') ? '&' : '?') + 'u=' + encodeURIComponent(login || '');
       };
+      const getPublicDocUrl = (paramName, docId) => {
+        const base = window.location.origin + window.location.pathname;
+        return base + (base.includes('?') ? '&' : '?') + paramName + '=' + encodeURIComponent(docId || '');
+      };
+      const getSharedDocQuery = () => {
+        try {
+          const sp = new URLSearchParams(window.location.search);
+          if (sp.get('os')) return { type: 'os', id: String(sp.get('os')).trim() };
+          if (sp.get('vis')) return { type: 'vis', id: String(sp.get('vis')).trim() };
+          if (sp.get('vnd')) return { type: 'vnd', id: String(sp.get('vnd')).trim() };
+        } catch (err) {}
+        return null;
+      };
       const copyTextSafe = (txt, msg) => {
         try { if (navigator.clipboard) navigator.clipboard.writeText(txt); } catch (err) {}
         notify(msg);
@@ -374,47 +387,20 @@
         } else initErrorMsg = 'Biblioteca do Supabase não carregou (verifique a internet).';
       } catch (err) { supabaseClient = null; initErrorMsg = (err && err.message) || 'Erro ao inicializar cliente Supabase.'; }
 
-      let cachedLogoShapes = null;
-      function getLogoShapes() {
-        if (cachedLogoShapes) return cachedLogoShapes;
-        const wrap = document.createElement('div');
-        wrap.innerHTML = '<svg viewBox="0 0 64 64">' + LOGO_PATHS + '</svg>';
-        cachedLogoShapes = Array.from(wrap.querySelectorAll('path,rect')).map((el) => {
-          const tag = el.tagName.toLowerCase();
-          const fill = el.getAttribute('fill') || '#000';
-          if (tag === 'path') {
-            return { type: 'path', fill, path2d: new Path2D(el.getAttribute('d') || '') };
-          }
-          return {
-            type: 'rect',
-            fill,
-            x: Number(el.getAttribute('x') || 0),
-            y: Number(el.getAttribute('y') || 0),
-            w: Number(el.getAttribute('width') || 0),
-            h: Number(el.getAttribute('height') || 0)
-          };
-        });
-        return cachedLogoShapes;
-      }
-
-      function drawBrandLogoOnCtx(ctx, x, y, size) {
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.scale(size / 64, size / 64);
-        getLogoShapes().forEach((sh) => {
-          ctx.fillStyle = sh.fill;
-          if (sh.type === 'path') ctx.fill(sh.path2d);
-          else ctx.fillRect(sh.x, sh.y, sh.w, sh.h);
-        });
-        ctx.restore();
-      }
-
       function buildAppIconDataUrl(size) {
         try {
           const canvas = document.createElement('canvas'); canvas.width = size; canvas.height = size;
           const ctx = canvas.getContext('2d'); if (!ctx) return '';
           ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, size, size);
-          drawBrandLogoOnCtx(ctx, 0, 0, size);
+          ctx.save(); ctx.scale(size / 64, size / 64);
+          const wrap = document.createElement('div');
+          wrap.innerHTML = '<svg viewBox="0 0 64 64">' + LOGO_PATHS + '</svg>';
+          wrap.querySelectorAll('path,rect').forEach((el) => {
+            ctx.fillStyle = el.getAttribute('fill') || '#000';
+            if (el.tagName.toLowerCase() === 'path') ctx.fill(new Path2D(el.getAttribute('d') || ''));
+            else ctx.fillRect(Number(el.getAttribute('x') || 0), Number(el.getAttribute('y') || 0), Number(el.getAttribute('width') || 0), Number(el.getAttribute('height') || 0));
+          });
+          ctx.restore();
           return canvas.toDataURL('image/png');
         } catch (err) { return ''; }
       }
@@ -643,443 +629,49 @@
         return (fullPhone ? 'https://wa.me/' + fullPhone : 'https://wa.me/') + (texto ? '?text=' + encodeURIComponent(texto) : '');
       }
 
-      function wrapCanvasText(ctx, text, maxWidth) {
-        const words = String(text || '').split(/\s+/).filter(Boolean);
-        if (!words.length) return ['-'];
-        const lines = [];
-        let cur = words[0];
-        for (let i = 1; i < words.length; i++) {
-          const test = cur + ' ' + words[i];
-          if (ctx.measureText(test).width <= maxWidth) cur = test;
-          else { lines.push(cur); cur = words[i]; }
-        }
-        lines.push(cur);
-        return lines;
-      }
-
-      function renderDocImageCanvas(docModel) {
-        const scale = 2;
-        const w = 595;
-        const pad = 22;
-        const innerW = w - pad * 2;
-        const emp = getCompanyInfo();
-        const chave = getPixKey();
-
-        const tmp = document.createElement('canvas');
-        tmp.width = 10; tmp.height = 10;
-        const tctx = tmp.getContext('2d');
-        tctx.font = '500 11px Inter, sans-serif';
-
-        const prepared = (docModel.sections || []).map((sec) => {
-          if (sec.type === 'table') {
-            const colWidths = sec.widths && sec.widths.length === (sec.headers || []).length
-              ? sec.widths
-              : (sec.headers || []).map(() => innerW / Math.max(1, (sec.headers || []).length));
-            const rowsWrapped = (sec.rows || []).map((rowCells) => {
-              const cellsLines = rowCells.map((cell, idx) => {
-                const cw = Math.max(30, (colWidths[idx] || 60) - 10);
-                return wrapCanvasText(tctx, cell == null ? '' : String(cell), cw);
-              });
-              const maxLines = Math.max(1, ...cellsLines.map((cl) => cl.length));
-              return { cellsLines, rowH: maxLines * 15 + 7 };
-            });
-            const bodyH = rowsWrapped.reduce((a, r) => a + r.rowH, 0);
-            return { type: 'table', headers: sec.headers || [], widths: colWidths, rowsWrapped, height: 22 + Math.max(22, bodyH) };
-          }
-          if (sec.type === 'grid2') {
-            const items = sec.items || [];
-            const pairRows = [];
-            for (let i = 0; i < items.length; i += 2) {
-              const left = items[i];
-              const right = items[i + 1] || null;
-              const colW = (innerW - 24) / 2;
-              const lLines = wrapCanvasText(tctx, left.label + ': ' + (left.value || '-'), colW);
-              const rLines = right ? wrapCanvasText(tctx, right.label + ': ' + (right.value || '-'), colW) : [];
-              pairRows.push({ left, right, lLines, rLines, linesCount: Math.max(lLines.length, rLines.length, 1) });
-            }
-            const h = (sec.title ? 20 : 0) + pairRows.reduce((a, r) => a + r.linesCount * 17 + 4, 12);
-            return { type: 'grid2', title: sec.title || '', pairRows, height: h };
-          }
-          const lines = [];
-          (sec.rows || []).forEach((r) => {
-            const prefix = r.label ? r.label + ': ' : '';
-            const wrapped = wrapCanvasText(tctx, prefix + (r.value || '-'), innerW - 18);
-            wrapped.forEach((wl, idx) => lines.push({ text: wl, boldLabel: idx === 0 ? (r.label ? r.label + ':' : '') : '', rest: idx === 0 && r.label ? wl.slice(r.label.length + 1) : wl, rightVal: idx === 0 ? (r.rightVal || '') : '', big: Boolean(r.big) }));
-          });
-          const h = (sec.title ? 20 : 0) + lines.reduce((a, l) => a + (l.big ? 22 : 17), 12);
-          return { type: 'box', title: sec.title || '', lines, height: h };
-        });
-
-        const footerNoteH = docModel.footerNote ? 18 : 0;
-        const totalH = Math.max(430, 114 + prepared.reduce((acc, s) => acc + s.height + 8, 0) + footerNoteH + 62);
-        const canvas = document.createElement('canvas');
-        canvas.width = w * scale;
-        canvas.height = totalH * scale;
-        const ctx = canvas.getContext('2d');
-        ctx.scale(scale, scale);
-
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, w, totalH);
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(8, 8, w - 16, totalH - 16);
-
-        drawBrandLogoOnCtx(ctx, pad, 18, 48);
-
-        ctx.fillStyle = '#1B75BC';
-        ctx.font = '900 15px Inter, sans-serif';
-        ctx.fillText((emp.nomeFantasia || 'CASA DOS PURIFICADORES') + '®', pad + 56, 33);
-
-        ctx.fillStyle = '#334155';
-        ctx.font = '500 10.5px Inter, sans-serif';
-        ctx.fillText(emp.endereco || '', pad + 56, 48);
-        ctx.fillText('Fone/Whats: ' + (emp.fone || '') + ' • ' + (emp.site || ''), pad + 56, 62);
-
-        ctx.fillStyle = '#0f172a';
-        ctx.font = '700 10.5px Inter, sans-serif';
-        ctx.fillText('CNPJ: ' + (emp.cnpj || DEFAULT_CNPJ) + (chave ? ' • PIX: ' + chave : ''), pad + 56, 76);
-
-        const badgeText = String(docModel.badge || 'DOCUMENTO');
-        ctx.font = '900 10px Inter, sans-serif';
-        const badgeW = Math.max(118, ctx.measureText(badgeText).width + 16);
-        ctx.fillStyle = '#0f172a';
-        ctx.fillRect(w - pad - badgeW, 19, badgeW, 19);
-        ctx.fillStyle = '#ffffff';
-        ctx.textAlign = 'center';
-        ctx.fillText(badgeText, w - pad - badgeW / 2, 32);
-
-        ctx.textAlign = 'right';
-        ctx.fillStyle = '#1B75BC';
-        ctx.font = '900 14px Inter, sans-serif';
-        ctx.fillText(docModel.code || '', w - pad, 54);
-        ctx.fillStyle = '#475569';
-        ctx.font = '600 10px Inter, sans-serif';
-        ctx.fillText(docModel.dateText || '', w - pad, 69);
-        ctx.textAlign = 'left';
-
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(pad, 88); ctx.lineTo(w - pad, 88); ctx.stroke();
-
-        let y = 98;
-        prepared.forEach((sec) => {
-          if (sec.type === 'table') {
-            const colWidths = sec.widths;
-            ctx.fillStyle = '#f1f5f9';
-            ctx.fillRect(pad, y, innerW, 22);
-            ctx.strokeStyle = '#94a3b8';
-            ctx.lineWidth = 1;
-            ctx.strokeRect(pad, y, innerW, 22);
-            let cx = pad;
-            ctx.fillStyle = '#0f172a';
-            ctx.font = '800 10px Inter, sans-serif';
-            sec.headers.forEach((h, idx) => {
-              ctx.fillText(String(h || ''), cx + 5, y + 15);
-              if (idx > 0) {
-                ctx.beginPath(); ctx.moveTo(cx, y); ctx.lineTo(cx, y + 22); ctx.stroke();
-              }
-              cx += colWidths[idx];
-            });
-            y += 22;
-
-            sec.rowsWrapped.forEach((rw) => {
-              ctx.strokeStyle = '#cbd5e1';
-              ctx.strokeRect(pad, y, innerW, rw.rowH);
-              let rx = pad;
-              ctx.fillStyle = '#0f172a';
-              ctx.font = '500 11px Inter, sans-serif';
-              rw.cellsLines.forEach((cLines, idx) => {
-                cLines.forEach((lnText, lIdx) => {
-                  ctx.fillText(lnText, rx + 5, y + 14 + lIdx * 15);
-                });
-                if (idx > 0) {
-                  ctx.beginPath(); ctx.moveTo(rx, y); ctx.lineTo(rx, y + rw.rowH); ctx.stroke();
-                }
-                rx += colWidths[idx];
-              });
-              y += rw.rowH;
-            });
-            y += 8;
-            return;
-          }
-
-          ctx.strokeStyle = '#334155';
-          ctx.lineWidth = 1.2;
-          ctx.strokeRect(pad, y, innerW, sec.height);
-          let ry = y + 16;
-          if (sec.title) {
-            ctx.fillStyle = '#0f172a';
-            ctx.font = '900 10.5px Inter, sans-serif';
-            ctx.fillText(sec.title, pad + 9, ry);
-            ry += 18;
-          }
-
-          if (sec.type === 'grid2') {
-            const halfW = (innerW - 18) / 2;
-            sec.pairRows.forEach((pr) => {
-              pr.lLines.forEach((txt, idx) => {
-                if (idx === 0) {
-                  const lbl = pr.left.label + ':';
-                  ctx.fillStyle = '#0f172a';
-                  ctx.font = '800 11.5px Inter, sans-serif';
-                  ctx.fillText(lbl, pad + 9, ry + idx * 17);
-                  const lw = ctx.measureText(lbl + ' ').width;
-                  ctx.font = '500 11.5px Inter, sans-serif';
-                  ctx.fillText(txt.slice(lbl.length).trim(), pad + 9 + lw, ry + idx * 17);
-                } else {
-                  ctx.font = '500 11.5px Inter, sans-serif';
-                  ctx.fillText(txt, pad + 9, ry + idx * 17);
-                }
-              });
-              if (pr.right) {
-                pr.rLines.forEach((txt, idx) => {
-                  const rxStart = pad + 9 + halfW + 8;
-                  if (idx === 0) {
-                    const lbl = pr.right.label + ':';
-                    ctx.fillStyle = '#0f172a';
-                    ctx.font = '800 11.5px Inter, sans-serif';
-                    ctx.fillText(lbl, rxStart, ry + idx * 17);
-                    const lw = ctx.measureText(lbl + ' ').width;
-                    ctx.font = '500 11.5px Inter, sans-serif';
-                    ctx.fillText(txt.slice(lbl.length).trim(), rxStart + lw, ry + idx * 17);
-                  } else {
-                    ctx.font = '500 11.5px Inter, sans-serif';
-                    ctx.fillText(txt, rxStart, ry + idx * 17);
-                  }
-                });
-              }
-              ry += pr.linesCount * 17 + 4;
-            });
-          } else {
-            sec.lines.forEach((ln) => {
-              const fSize = ln.big ? '13px' : '11.5px';
-              ctx.fillStyle = '#0f172a';
-              if (ln.boldLabel) {
-                ctx.font = '900 ' + fSize + ' Inter, sans-serif';
-                ctx.fillText(ln.boldLabel, pad + 9, ry);
-                const lw = ctx.measureText(ln.boldLabel + ' ').width;
-                ctx.font = (ln.big ? '900 ' : '500 ') + fSize + ' Inter, sans-serif';
-                ctx.fillText(ln.rest.trim(), pad + 9 + lw, ry);
-              } else {
-                ctx.font = (ln.big ? '900 ' : '500 ') + fSize + ' Inter, sans-serif';
-                ctx.fillText(ln.text, pad + 9, ry);
-              }
-              if (ln.rightVal) {
-                ctx.font = (ln.big ? '900 ' : '700 ') + fSize + ' Inter, sans-serif';
-                ctx.textAlign = 'right';
-                ctx.fillText(ln.rightVal, w - pad - 9, ry);
-                ctx.textAlign = 'left';
-              }
-              ry += ln.big ? 22 : 17;
-            });
-          }
-          y += sec.height + 8;
-        });
-
-        if (docModel.footerNote) {
-          ctx.fillStyle = '#64748b';
-          ctx.font = '500 9.5px Inter, sans-serif';
-          ctx.fillText(docModel.footerNote, pad, y + 10);
-          y += 18;
-        }
-
-        ctx.strokeStyle = '#64748b';
-        ctx.setLineDash([4, 3]);
-        ctx.beginPath(); ctx.moveTo(pad, y + 6); ctx.lineTo(w - pad, y + 6); ctx.stroke();
-        ctx.setLineDash([]);
-
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.moveTo(pad, y + 32); ctx.lineTo(pad + 240, y + 32); ctx.stroke();
-        ctx.fillStyle = '#334155';
-        ctx.font = '600 10.5px Inter, sans-serif';
-        ctx.fillText('Assinatura do Cliente', pad, y + 46);
-        ctx.textAlign = 'right';
-        ctx.fillText('Resp.: ' + (docModel.resp || '-') + ' • ' + getCompanyName(), w - pad, y + 46);
-        ctx.textAlign = 'left';
-
-        return canvas;
-      }
-
-      function sendDocImageToClienteWhatsApp(docModel, phoneRaw) {
-        const canvas = renderDocImageCanvas(docModel);
-        const fileName = (docModel.fileBase || 'comprovante') + '.png';
-        const dataUrl = canvas.toDataURL('image/png');
-        const whatsUrl = buildWhatsUrl(phoneRaw, '');
-
-        const triggerDownload = () => {
-          try {
-            const a = document.createElement('a');
-            a.href = dataUrl;
-            a.download = fileName;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-          } catch (err) {}
-        };
-
+      function openWhatsAppDireto(phoneRaw, texto) {
+        const url = buildWhatsUrl(phoneRaw, texto);
         try {
-          canvas.toBlob((blob) => {
-            const file = blob ? new File([blob], fileName, { type: 'image/png' }) : null;
-            if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
-              navigator.share({
-                title: (docModel.badge || 'OS') + ' ' + (docModel.code || ''),
-                files: [file]
-              }).then(() => {
-                notify('Imagem compartilhada!');
-              }).catch(() => {
-                triggerDownload();
-                try { window.open(whatsUrl, '_blank', 'noopener,noreferrer'); } catch (err) {}
-                notify('Imagem baixada! Anexe na conversa do cliente.');
-              });
-              return;
-            }
-
-            triggerDownload();
-            try {
-              window.open(whatsUrl, '_blank', 'noopener,noreferrer');
-            } catch (err) {}
-            state.reciboOsId = null;
-            state.reciboVisitaId = null;
-            state.reciboVendaId = null;
-            render();
-            notify('WhatsApp aberto e imagem baixada para anexar!');
-          }, 'image/png');
+          window.open(url, '_blank', 'noopener,noreferrer');
         } catch (err) {
-          triggerDownload();
-          try { window.open(whatsUrl, '_blank', 'noopener,noreferrer'); } catch (e2) {}
-          notify('Imagem baixada!');
+          window.location.href = url;
         }
       }
 
-      function getOsOficinaDocModel(os) {
+      function buildOsOficinaWhatsMsg(os) {
         const stLabel = (STATUS_OS[os.status] && STATUS_OS[os.status].label) || os.status;
-        return {
-          fileBase: 'OS-Oficina-' + (os.numero || 'OS'),
-          badge: 'OS OFICINA (MEIA A4)',
-          code: os.numero || '',
-          dateText: 'Entrada: ' + fmtDate(os.dataEntrada),
-          resp: os.entreguePor || os.diagnosticadoPor || os.avaliadoPor || os.recebidoPor,
-          sections: [
-            {
-              type: 'grid2',
-              items: [
-                { label: 'CLIENTE', value: os.clienteNome },
-                { label: 'FONE/WHATS', value: os.clienteWhatsapp || '-' },
-                { label: 'APARELHO', value: os.modelo },
-                { label: 'STATUS', value: stLabel },
-                { label: 'SAÍDA', value: os.dataEntrega ? fmtDate(os.dataEntrega) : 'Pendente' },
-                { label: 'ORÇAMENTO', value: os.valorOrcamento > 0 ? brl(os.valorOrcamento) : 'A avaliar' }
-              ]
-            },
-            {
-              rows: [
-                { label: 'O QUE FOI RELATADO', value: os.defeito },
-                ...(os.laudoTecnico ? [{ label: 'PROBLEMA DIAGNOSTICADO', value: os.laudoTecnico }] : []),
-                { label: 'PRAZO ORÇAMENTO', value: os.prazoOrcamentoTexto }
-              ]
-            }
-          ]
-        };
+        const link = getPublicDocUrl('os', os.id);
+        return (
+          'Olá ' + os.clienteNome + ', segue sua Ordem de Serviço da *' + getCompanyName() + '*:\n' +
+          '• *OS:* ' + os.numero + '\n' +
+          '• *Aparelho:* ' + os.modelo + '\n' +
+          '• *Status:* ' + stLabel + '\n' +
+          (os.laudoTecnico ? '• *Diagnóstico:* ' + os.laudoTecnico + '\n' : '') +
+          (os.valorOrcamento > 0 ? '• *Orçamento:* ' + brl(os.valorOrcamento) + '\n' : '') +
+          '• *Abrir OS completa:* ' + link
+        );
       }
 
-      function getOsExternaDocModel(vis) {
-        const itensVis = Array.isArray(vis.itensVenda) ? vis.itensVenda : [];
-        const pgtoPrint = vis.formaPagamento
-          ? METODO_PAGAMENTO_LABEL[vis.formaPagamento] || vis.formaPagamento
-          : (vis.formaPagamentoPrevista ? (METODO_PAGAMENTO_LABEL[vis.formaPagamentoPrevista] || vis.formaPagamentoPrevista) + ' (Previsto)' : 'A cobrar');
-        return {
-          fileBase: 'OS-Externa-' + (vis.numeroOs || 'OS-EXT'),
-          badge: 'OS EXTERNA (MEIA A4)',
-          code: vis.numeroOs || 'OS-EXT',
-          dateText: fmtAgendaDate(vis.data, vis.horario),
-          resp: vis.concluidoPor || vis.tecnicoResponsavel,
-          sections: [
-            {
-              type: 'grid2',
-              items: [
-                { label: 'CLIENTE', value: vis.clienteNome },
-                { label: 'FONE/WHATS', value: vis.clienteWhatsapp || '-' },
-                ...(vis.empresaNome ? [{ label: 'EMPRESA', value: vis.empresaNome }] : []),
-                ...(vis.clienteDoc ? [{ label: 'CPF/CNPJ', value: vis.clienteDoc }] : []),
-                { label: 'TÉCNICO', value: vis.tecnicoResponsavel || '-' },
-                { label: 'PAGAMENTO', value: pgtoPrint + (vis.pagamentoVencimento ? ' (Venc: ' + fmtDateOnly(vis.pagamentoVencimento) + ')' : '') },
-                { label: 'CONCLUSÃO', value: vis.pagoEm ? fmtDate(vis.pagoEm) : (vis.pago ? 'Concluído' : 'Em aberto') }
-              ]
-            },
-            {
-              rows: [
-                { label: 'ENDEREÇO', value: vis.endereco },
-                { label: 'SERVIÇO', value: vis.tipoServico },
-                ...(vis.motivoNaoExecucao ? [{ label: 'NÃO EXECUTADO', value: vis.motivoNaoExecucao }] : []),
-                ...(vis.observacoes ? [{ label: 'OBS.', value: vis.observacoes }] : [])
-              ]
-            },
-            ...(itensVis.length ? [{
-              type: 'table',
-              headers: ['PRODUTO / ITEM NA OS', 'QTD'],
-              widths: [470, 81],
-              rows: itensVis.map((it) => [it.nome, String(it.qtd)])
-            }] : []),
-            {
-              rows: [
-                { label: 'VALOR TOTAL', value: '', rightVal: brl(calcVisitaTotal(vis)), big: true }
-              ]
-            }
-          ]
-        };
+      function buildOsExternaWhatsMsg(vis) {
+        const link = getPublicDocUrl('vis', vis.id);
+        return (
+          'Olá ' + vis.clienteNome + ', segue sua Ordem de Serviço Externa da *' + getCompanyName() + '*:\n' +
+          '• *OS:* ' + (vis.numeroOs || 'OS-EXT') + '\n' +
+          '• *Data/Hora:* ' + fmtAgendaDate(vis.data, vis.horario) + '\n' +
+          '• *Serviço:* ' + vis.tipoServico + '\n' +
+          '• *Valor:* ' + brl(calcVisitaTotal(vis)) + '\n' +
+          '• *Abrir OS completa:* ' + link
+        );
       }
 
-      function getVendaDocModel(vnd) {
-        const subVal = Number(vnd.subtotal || vnd.valorTotal || 0) || 0;
-        const descVal = Number(vnd.desconto || 0) || 0;
-        const isBoleto = vnd.formaPagamento === 'boleto';
-        const tipoPessoaLabel = vnd.tipoPessoa === 'pj' ? 'Empresa (CNPJ)' : 'Pessoa Física (CPF)';
-        return {
-          fileBase: 'Venda-' + (vnd.codigo || 'VND'),
-          badge: isBoleto ? 'BOLETO / VENDA (MEIA A4)' : 'NOTA DE VENDA (MEIA A4)',
-          code: vnd.codigo || '',
-          dateText: fmtDate(vnd.data),
-          resp: vnd.vendedor,
-          footerNote: 'Comprovante de venda emitido pelo sistema da loja (não substitui documento fiscal oficial SEFAZ/Prefeitura).',
-          sections: [
-            {
-              type: 'grid2',
-              items: [
-                { label: 'CLIENTE', value: vnd.clienteNome || 'Consumidor Balcão' },
-                ...(vnd.clienteDoc ? [{ label: 'CPF/CNPJ', value: vnd.clienteDoc }] : []),
-                { label: 'VENDEDOR', value: vnd.vendedor },
-                { label: 'PAGAMENTO', value: METODO_PAGAMENTO_LABEL[vnd.formaPagamento] || vnd.formaPagamento }
-              ]
-            },
-            ...(isBoleto ? [{
-              type: 'grid2',
-              title: 'DADOS DO BOLETO',
-              items: [
-                { label: 'TIPO', value: tipoPessoaLabel },
-                { label: 'VENCIMENTO', value: fmtDateOnly(vnd.boletoVencimento) },
-                { label: 'SACADO', value: vnd.clienteNome || 'Consumidor Balcão' },
-                { label: 'DOC.', value: vnd.clienteDoc || '-' },
-                { label: 'FONE/WHATS', value: vnd.boletoFone || '-' },
-                { label: 'VALOR', value: brl(vnd.valorTotal) },
-                ...(vnd.boletoEndereco ? [{ label: 'ENDEREÇO', value: vnd.boletoEndereco }] : [])
-              ]
-            }] : []),
-            {
-              type: 'table',
-              headers: ['DESCRIÇÃO', 'QTD', 'V.UNIT', 'TOTAL'],
-              widths: [315, 56, 90, 90],
-              rows: (vnd.itens || []).map((i) => [i.nome, String(i.qtd), brlPlain(i.unitario), brlPlain(i.unitario * i.qtd)])
-            },
-            {
-              rows: [
-                { label: 'Subtotal', value: '', rightVal: brl(subVal) },
-                ...(descVal > 0 ? [{ label: 'Desconto', value: '', rightVal: '- ' + brl(descVal) }] : []),
-                { label: 'TOTAL LÍQUIDO', value: '', rightVal: brl(vnd.valorTotal), big: true }
-              ]
-            }
-          ]
-        };
+      function buildVendaWhatsMsg(vnd) {
+        const link = getPublicDocUrl('vnd', vnd.id);
+        return (
+          'Olá ' + (vnd.clienteNome || 'Cliente') + ', segue o comprovante da *' + getCompanyName() + '*:\n' +
+          '• *Venda:* ' + vnd.codigo + '\n' +
+          '• *Total:* ' + brl(vnd.valorTotal) + '\n' +
+          '• *Abrir comprovante:* ' + link
+        );
       }
 
       function detectTipoPessoaFromDoc(docStr, fallbackTipo) {
@@ -1255,6 +847,69 @@
 
       function docAssinaturaHtml(responsavelTexto) {
         return '<div class="mt-3 pt-2 border-t border-dashed border-slate-400 flex items-end justify-between gap-3 text-[9.5px]"><div class="flex-1"><div class="border-b border-slate-700 h-4"></div><div class="mt-0.5 text-slate-700">Assinatura do Cliente</div></div><div class="text-right text-slate-600"><div>Resp.: <strong>' + esc(responsavelTexto || '-') + '</strong></div><div>' + esc(getCompanyName()) + '</div></div></div>';
+      }
+
+      function buildPublicDocPageHtml(sharedQuery) {
+        let docInnerHtml = '';
+        let docTitle = 'Documento';
+
+        if (sharedQuery.type === 'os') {
+          const os = (state.db.ordensServico || []).find((o) => o.id === sharedQuery.id || o.numero === sharedQuery.id);
+          if (os) {
+            docTitle = 'OS Oficina — ' + os.numero;
+            const stLabel = (STATUS_OS[os.status] && STATUS_OS[os.status].label) || os.status;
+            docInnerHtml =
+              '<div id="area-impressao-recibo" class="doc-meia-a4 p-3">' +
+              docCabecalhoPdfHtml('OS OFICINA (MEIA A4)', os.numero, 'Entrada: ' + fmtDate(os.dataEntrada)) +
+              '<div class="doc-box"><div class="doc-grid-2"><div><strong>CLIENTE:</strong> ' + esc(os.clienteNome) + '</div><div><strong>FONE/WHATS:</strong> ' + esc(os.clienteWhatsapp || '-') + '</div><div><strong>APARELHO:</strong> ' + esc(os.modelo) + '</div><div><strong>STATUS:</strong> ' + esc(stLabel) + '</div><div><strong>SAÍDA:</strong> ' + esc(os.dataEntrega ? fmtDate(os.dataEntrega) : 'Pendente') + '</div><div><strong>ORÇAMENTO:</strong> ' + (os.valorOrcamento > 0 ? brl(os.valorOrcamento) : 'A avaliar') + '</div></div></div>' +
+              '<div class="doc-box"><div><strong>O QUE FOI RELATADO:</strong> ' + esc(os.defeito) + '</div>' + (os.laudoTecnico ? '<div class="mt-1"><strong>PROBLEMA DIAGNOSTICADO:</strong> ' + esc(os.laudoTecnico) + '</div>' : '') + '<div class="mt-1 text-[9.5px]"><strong>PRAZO ORÇAMENTO:</strong> ' + esc(os.prazoOrcamentoTexto) + '</div></div>' +
+              docAssinaturaHtml(os.entreguePor || os.diagnosticadoPor || os.avaliadoPor || os.recebidoPor) +
+              '</div>';
+          }
+        } else if (sharedQuery.type === 'vis') {
+          const vis = (state.db.visitas || []).find((v) => v.id === sharedQuery.id || v.numeroOs === sharedQuery.id);
+          if (vis) {
+            docTitle = 'OS Externa — ' + (vis.numeroOs || 'OS-EXT');
+            const itensVis = Array.isArray(vis.itensVenda) ? vis.itensVenda : [];
+            const itensTable = itensVis.length
+              ? '<table class="doc-table"><thead><tr><th>PRODUTO / ITEM NA OS</th><th style="width:55px">QTD</th></tr></thead><tbody>' + itensVis.map((it) => '<tr><td>' + esc(it.nome) + '</td><td>' + it.qtd + '</td></tr>').join('') + '</tbody></table>'
+              : '';
+            const pgtoPrint = vis.formaPagamento
+              ? METODO_PAGAMENTO_LABEL[vis.formaPagamento] || vis.formaPagamento
+              : (vis.formaPagamentoPrevista ? (METODO_PAGAMENTO_LABEL[vis.formaPagamentoPrevista] || vis.formaPagamentoPrevista) + ' (Previsto)' : 'A cobrar');
+            docInnerHtml =
+              '<div id="area-impressao-recibo" class="doc-meia-a4 p-3">' +
+              docCabecalhoPdfHtml('OS EXTERNA (MEIA A4)', vis.numeroOs || 'OS-EXT', fmtAgendaDate(vis.data, vis.horario)) +
+              '<div class="doc-box"><div class="doc-grid-2"><div><strong>CLIENTE:</strong> ' + esc(vis.clienteNome) + '</div><div><strong>FONE/WHATS:</strong> ' + esc(vis.clienteWhatsapp || '-') + '</div>' + (vis.empresaNome ? '<div><strong>EMPRESA:</strong> ' + esc(vis.empresaNome) + '</div>' : '') + (vis.clienteDoc ? '<div><strong>CPF/CNPJ:</strong> <span class="font-mono">' + esc(vis.clienteDoc) + '</span></div>' : '') + '<div><strong>TÉCNICO:</strong> ' + esc(vis.tecnicoResponsavel || '-') + '</div><div><strong>PAGAMENTO:</strong> ' + esc(pgtoPrint) + (vis.pagamentoVencimento ? ' (Venc: ' + esc(fmtDateOnly(vis.pagamentoVencimento)) + ')' : '') + '</div><div><strong>CONCLUSÃO:</strong> ' + esc(vis.pagoEm ? fmtDate(vis.pagoEm) : (vis.pago ? 'Concluído' : 'Em aberto')) + '</div></div><div class="mt-1"><strong>ENDEREÇO:</strong> ' + esc(vis.endereco) + '</div></div>' +
+              '<div class="doc-box"><div><strong>SERVIÇO:</strong> ' + esc(vis.tipoServico) + '</div>' + (vis.motivoNaoExecucao ? '<div class="mt-1"><strong>NÃO EXECUTADO:</strong> ' + esc(vis.motivoNaoExecucao) + '</div>' : '') + (vis.observacoes ? '<div class="mt-1"><strong>OBS.:</strong> ' + esc(vis.observacoes) + '</div>' : '') + '</div>' +
+              itensTable +
+              '<div class="doc-box flex justify-between font-black text-xs"><span>VALOR TOTAL:</span><span>' + brl(calcVisitaTotal(vis)) + '</span></div>' +
+              docAssinaturaHtml(vis.concluidoPor || vis.tecnicoResponsavel) +
+              '</div>';
+          }
+        } else if (sharedQuery.type === 'vnd') {
+          const vnd = (state.db.vendas || []).find((v) => v.id === sharedQuery.id || v.codigo === sharedQuery.id);
+          if (vnd) {
+            docTitle = 'Comprovante — ' + vnd.codigo;
+            const subVal = Number(vnd.subtotal || vnd.valorTotal || 0) || 0;
+            const descVal = Number(vnd.desconto || 0) || 0;
+            const rowsItens = (vnd.itens || []).map((i) => '<tr><td>' + esc(i.nome) + '</td><td>' + i.qtd + '</td><td>' + brlPlain(i.unitario) + '</td><td>' + brlPlain(i.unitario * i.qtd) + '</td></tr>').join('');
+            docInnerHtml =
+              '<div id="area-impressao-recibo" class="doc-meia-a4 p-3">' +
+              docCabecalhoPdfHtml('NOTA DE VENDA (MEIA A4)', vnd.codigo, fmtDate(vnd.data)) +
+              '<div class="doc-box"><div class="doc-grid-2"><div><strong>CLIENTE:</strong> ' + esc(vnd.clienteNome || 'Consumidor Balcão') + '</div>' + (vnd.clienteDoc ? '<div><strong>CPF/CNPJ:</strong> <span class="font-mono">' + esc(vnd.clienteDoc) + '</span></div>' : '') + '<div><strong>VENDEDOR:</strong> ' + esc(vnd.vendedor) + '</div><div><strong>PAGAMENTO:</strong> ' + esc(METODO_PAGAMENTO_LABEL[vnd.formaPagamento] || vnd.formaPagamento) + '</div></div></div>' +
+              '<table class="doc-table"><thead><tr><th>DESCRIÇÃO</th><th style="width:45px">QTD</th><th style="width:72px">V.UNIT</th><th style="width:78px">TOTAL</th></tr></thead><tbody>' + rowsItens + '</tbody></table>' +
+              '<div class="doc-box space-y-0.5"><div class="flex justify-between"><span>Subtotal:</span><span>' + brl(subVal) + '</span></div>' + (descVal > 0 ? '<div class="flex justify-between font-bold"><span>Desconto:</span><span>- ' + brl(descVal) + '</span></div>' : '') + '<div class="flex justify-between font-black text-xs pt-0.5 border-t border-slate-300"><span>TOTAL LÍQUIDO:</span><span>' + brl(vnd.valorTotal) + '</span></div></div>' +
+              docAssinaturaHtml(vnd.vendedor) +
+              '</div>';
+          }
+        }
+
+        if (!docInnerHtml) {
+          docInnerHtml = '<div class="p-6 text-center space-y-2"><div class="text-sm font-black text-slate-900">Documento não encontrado ou sincronizando...</div><div class="text-xs text-slate-500">Aguarde alguns segundos ou toque em sincronizar.</div><button type="button" data-action="sync-now" class="mt-2 bg-[#1B75BC] text-white text-xs font-bold px-4 py-2 rounded-xl cursor-pointer">Atualizar Dados</button></div>';
+        }
+
+        return '<div class="min-h-screen bg-slate-100 p-4 flex flex-col items-center justify-center"><div class="max-w-lg w-full bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden"><div class="px-4 py-3 bg-[#1B75BC] text-white flex items-center justify-between no-print"><div class="font-black text-sm">' + esc(docTitle) + '</div>' + cloudBadgeHtml() + '</div>' + docInnerHtml + '<div class="p-3 bg-slate-50 border-t border-slate-200 flex gap-2 no-print"><button type="button" data-action="window-print" class="flex-1 bg-[#1B75BC] hover:bg-[#155d96] text-white font-bold py-2.5 rounded-xl cursor-pointer">Imprimir / Salvar PDF</button></div></div></div>';
       }
 
       function brandLogoHtml(compact) {
@@ -2014,6 +1669,11 @@
         const root = document.getElementById('root');
         if (!root) return;
         const toastHtml = state.toast ? '<div class="fixed bottom-16 right-4 z-50 bg-slate-900 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-xl border border-slate-700 no-print">✓ ' + esc(state.toast) + '</div>' : '';
+        const sharedQuery = getSharedDocQuery();
+        if (sharedQuery && !state.sessao) {
+          root.innerHTML = buildPublicDocPageHtml(sharedQuery) + toastHtml;
+          return;
+        }
         if (!state.sessao) { root.innerHTML = renderLogin() + renderModals() + toastHtml; return; }
         const isAdmin = state.sessao.role === 'admin';
         const headerHtml = isAdmin
@@ -2584,13 +2244,13 @@
         else if (act === 'print-visita') { state.reciboVisitaId = id; render(); }
         else if (act === 'whats-os-img') {
           const os = state.db.ordensServico.find((o) => o.id === id); if (!os) return;
-          sendDocImageToClienteWhatsApp(getOsOficinaDocModel(os), os.clienteWhatsapp || '');
+          openWhatsAppDireto(os.clienteWhatsapp || '', buildOsOficinaWhatsMsg(os));
         } else if (act === 'whats-visita-img') {
           const vis = state.db.visitas.find((v) => v.id === id); if (!vis) return;
-          sendDocImageToClienteWhatsApp(getOsExternaDocModel(vis), vis.clienteWhatsapp || '');
+          openWhatsAppDireto(vis.clienteWhatsapp || '', buildOsExternaWhatsMsg(vis));
         } else if (act === 'whats-venda-img') {
           const vnd = state.db.vendas.find((v) => v.id === id); if (!vnd) return;
-          sendDocImageToClienteWhatsApp(getVendaDocModel(vnd), vnd.boletoFone || '');
+          openWhatsAppDireto(vnd.boletoFone || '', buildVendaWhatsMsg(vnd));
         } else if (act === 'toggle-func') { state.db.funcionarios = state.db.funcionarios.map((f) => (f.id === id ? { ...f, ativo: f.ativo === false } : f)); saveDb(); render(); }
         else if (act === 'copy-pix-key') { const chave = getPixKey(); if (chave) copyTextSafe(chave, 'Chave PIX aleatória copiada!'); }
         else if (act === 'copy-pix') {
