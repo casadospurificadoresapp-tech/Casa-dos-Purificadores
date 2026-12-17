@@ -90,7 +90,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.17-v41';
+      const APP_BUILD_ID = '2026.12.17-v42';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -1130,6 +1130,37 @@
           });
       }
 
+      function getVisitasPorDataCalendario(ymd) {
+        const list = [];
+        const seenIds = new Set();
+
+        (state.db.visitas || []).forEach((v) => {
+          const isExec = Boolean(v && (v.pago === true || v.status === 'concluido'));
+          const execYmd = toYmdFromAny(v.pagoEm) || toYmdFromAny(v.data);
+          const schedYmd = toYmdFromAny(v.data);
+
+          if (isExec && execYmd === ymd) {
+            seenIds.add(v.id);
+            list.push({
+              ...v,
+              calModo: 'executado',
+              horaExibicao: v.pagoEm
+                ? new Date(v.pagoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+                : (v.horario || '-')
+            });
+          } else if (!isExec && schedYmd === ymd && !seenIds.has(v.id)) {
+            seenIds.add(v.id);
+            list.push({
+              ...v,
+              calModo: v.status === 'nao_executado' ? 'nao_executado' : 'agendado',
+              horaExibicao: v.horario || '-'
+            });
+          }
+        });
+
+        return list;
+      }
+
       function calcPrazos(cat) {
         const filaOrc = state.db.ordensServico.filter((o) => o.status === 'aguardando_orcamento' || o.status === 'orcamento_pronto_admin').length;
         const filaRep = state.db.ordensServico.filter((o) => o.status === 'em_conserto').length;
@@ -1571,8 +1602,10 @@
           const selDate = state.calSelectedDate || getTodayDateStr();
 
           const countByDay = {};
-          executadosRua.forEach((v) => {
-            countByDay[v.dataExecYmd] = (countByDay[v.dataExecYmd] || 0) + 1;
+          (state.db.visitas || []).forEach((v) => {
+            const isExec = Boolean(v && (v.pago === true || v.status === 'concluido'));
+            const ymdMark = isExec ? (toYmdFromAny(v.pagoEm) || toYmdFromAny(v.data)) : toYmdFromAny(v.data);
+            if (ymdMark) countByDay[ymdMark] = (countByDay[ymdMark] || 0) + 1;
           });
 
           const weekHeaders = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
@@ -1595,19 +1628,27 @@
             dayCells += '<button type="button" data-action="select-cal-day" data-date="' + ymd + '" class="h-12 rounded-xl border p-1.5 flex flex-col items-center justify-between transition cursor-pointer ' + cls + '"><span class="text-xs font-black leading-none">' + day + '</span>' + (qtdDia > 0 ? '<span class="text-[9px] font-black px-1.5 py-0.5 rounded-full leading-none ' + (isSel ? 'bg-white text-[#1B75BC]' : 'bg-emerald-600 text-white') + '">' + qtdDia + ' OS</span>' : '<span class="h-2"></span>') + '</button>';
           }
 
-          const doDia = executadosRua.filter((v) => v.dataExecYmd === selDate);
+          const doDia = getVisitasPorDataCalendario(selDate);
           const cardsDoDia = doDia.length
             ? doDia.map((v) => {
                 const itensPrev = Array.isArray(v.itensVenda) ? v.itensVenda : [];
                 const itensListHtml = itensPrev.length
                   ? '<div class="text-[11px] text-slate-700"><strong>Produtos / Refis:</strong> ' + itensPrev.map((it) => it.qtd + 'x ' + esc(it.nome)).join(', ') + '</div>'
                   : '';
-                return '<div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="text-xs font-black text-white bg-slate-900 px-2.5 py-0.5 rounded">' + esc(v.numeroOs || 'OS-EXT') + '</span><span class="text-[11px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">Executado às ' + esc(v.horaExec) + '</span></div><span class="text-xs font-black text-slate-900">' + brl(calcVisitaTotal(v)) + '</span></div><div class="text-sm font-black text-slate-900">' + esc(v.clienteNome) + (v.empresaNome ? ' <span class="text-xs font-bold text-[#1B75BC]">(' + esc(v.empresaNome) + ')</span>' : '') + ' <span class="text-xs font-semibold text-slate-500">• ' + esc(v.clienteWhatsapp || '-') + '</span></div>' + (v.clienteDoc ? '<div class="text-[11px] text-slate-600"><strong>CPF/CNPJ:</strong> <span class="font-mono">' + esc(v.clienteDoc) + '</span></div>' : '') + '<div class="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-2.5"><strong>O que foi feito:</strong> ' + esc(v.tipoServico) + (v.observacoes ? '<div class="mt-1 text-[11px] text-slate-600"><strong>Obs.:</strong> ' + esc(v.observacoes) + '</div>' : '') + '</div>' + itensListHtml + '<div class="text-[11px] text-slate-600"><strong>Endereço:</strong> ' + esc(v.endereco) + '</div><div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600"><div>Executado por: <strong>' + esc(v.concluidoPor || v.tecnicoResponsavel || '-') + '</strong> • Pgto: <strong>' + esc(METODO_PAGAMENTO_LABEL[v.formaPagamento] || v.formaPagamento || '-') + '</strong></div><div class="flex gap-1.5"><button type="button" data-action="print-visita" data-id="' + v.id + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS</button><button type="button" data-action="whats-visita-img" data-id="' + v.id + '" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer">Enviar WhatsApp</button></div></div></div>';
+                const statusBadge = v.calModo === 'executado'
+                  ? '<span class="text-[11px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">Executado às ' + esc(v.horaExibicao) + '</span>'
+                  : (v.calModo === 'nao_executado'
+                    ? '<span class="text-[11px] font-bold bg-red-100 text-red-800 px-2.5 py-0.5 rounded-full">Não Executado</span>'
+                    : '<span class="text-[11px] font-bold bg-blue-100 text-[#1B75BC] px-2.5 py-0.5 rounded-full">Agendado / Reagendado às ' + esc(v.horaExibicao) + '</span>');
+                const reagBtn = v.calModo !== 'executado'
+                  ? '<button type="button" data-action="open-reagendar" data-id="' + v.id + '" class="bg-blue-50 hover:bg-blue-100 text-[#1B75BC] font-bold px-3 py-1.5 rounded-xl cursor-pointer">Reagendar</button>'
+                  : '';
+                return '<div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="text-xs font-black text-white bg-slate-900 px-2.5 py-0.5 rounded">' + esc(v.numeroOs || 'OS-EXT') + '</span>' + statusBadge + '</div><span class="text-xs font-black text-slate-900">' + brl(calcVisitaTotal(v)) + '</span></div><div class="text-sm font-black text-slate-900">' + esc(v.clienteNome) + (v.empresaNome ? ' <span class="text-xs font-bold text-[#1B75BC]">(' + esc(v.empresaNome) + ')</span>' : '') + ' <span class="text-xs font-semibold text-slate-500">• ' + esc(v.clienteWhatsapp || '-') + '</span></div>' + (v.clienteDoc ? '<div class="text-[11px] text-slate-600"><strong>CPF/CNPJ:</strong> <span class="font-mono">' + esc(v.clienteDoc) + '</span></div>' : '') + '<div class="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-2.5"><strong>Serviço:</strong> ' + esc(v.tipoServico) + (v.motivoNaoExecucao ? '<div class="mt-1 text-[11px] text-red-700"><strong>Motivo não execução:</strong> ' + esc(v.motivoNaoExecucao) + '</div>' : '') + (v.observacoes ? '<div class="mt-1 text-[11px] text-slate-600"><strong>Obs.:</strong> ' + esc(v.observacoes) + '</div>' : '') + '</div>' + itensListHtml + '<div class="text-[11px] text-slate-600"><strong>Endereço:</strong> ' + esc(v.endereco) + '</div><div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600"><div>Técnico: <strong>' + esc(v.concluidoPor || v.tecnicoResponsavel || '-') + '</strong>' + (v.formaPagamento ? ' • Pgto: <strong>' + esc(METODO_PAGAMENTO_LABEL[v.formaPagamento] || v.formaPagamento) + '</strong>' : '') + '</div><div class="flex gap-1.5">' + reagBtn + '<button type="button" data-action="print-visita" data-id="' + v.id + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS</button><button type="button" data-action="whats-visita-img" data-id="' + v.id + '" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer">Enviar WhatsApp</button></div></div></div>';
               }).join('')
-            : '<div class="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-400 font-semibold">Nenhum serviço externo executado em ' + esc(fmtDateOnly(selDate)) + '.</div>';
+            : '<div class="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-400 font-semibold">Nenhum serviço externo agendado ou executado em ' + esc(fmtDateOnly(selDate)) + '.</div>';
 
           content =
-            '<div><h1 class="text-xl font-black text-slate-900">Calendário de Serviços Executados na Rua</h1><p class="text-xs text-slate-500">Clique em uma data no calendário para ver apenas as ordens de serviço externas executadas naquele dia</p></div>' +
+            '<div><h1 class="text-xl font-black text-slate-900">Calendário de Serviços na Rua</h1><p class="text-xs text-slate-500">Clique em uma data para ver os serviços agendados, reagendados ou executados naquele dia</p></div>' +
             '<div class="grid grid-cols-1 lg:grid-cols-12 gap-5">' +
             '<div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 space-y-3">' +
             '<div class="flex items-center justify-between gap-2"><button type="button" data-action="cal-prev-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">‹</button><div class="text-xs font-black text-slate-900">' + esc(fmtMonthTitle(ym)) + '</div><div class="flex gap-1"><button type="button" data-action="cal-today" class="px-2.5 py-1.5 rounded-xl bg-blue-50 text-[#1B75BC] text-[10px] font-black cursor-pointer">Hoje</button><button type="button" data-action="cal-next-month" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black cursor-pointer">›</button></div></div>' +
@@ -1615,7 +1656,7 @@
             '<div class="grid grid-cols-7 gap-1">' + dayCells + '</div>' +
             '</div>' +
             '<div class="lg:col-span-7 space-y-3">' +
-            '<div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5"><div class="text-xs font-black text-slate-900">Data selecionada: <span class="text-[#1B75BC]">' + esc(fmtDateOnly(selDate)) + '</span></div><span class="text-[11px] font-bold text-slate-600">' + doDia.length + ' serviço(s) executado(s)</span></div>' +
+            '<div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-2xl px-4 py-2.5"><div class="text-xs font-black text-slate-900">Data selecionada: <span class="text-[#1B75BC]">' + esc(fmtDateOnly(selDate)) + '</span></div><span class="text-[11px] font-bold text-slate-600">' + doDia.length + ' OS no dia</span></div>' +
             '<div class="space-y-3">' + cardsDoDia + '</div>' +
             '</div>' +
             '</div>';
@@ -2077,6 +2118,8 @@
                 }
               : v
           );
+          state.calSelectedDate = toYmdFromAny(novaData) || getTodayDateStr();
+          state.calMonthYm = state.calSelectedDate.slice(0, 7);
           addAudit(
             'externo',
             'REAGENDADA VISITA',
@@ -2086,7 +2129,7 @@
           state.reagendarVisitaId = null;
           saveDb();
           render();
-          notify('Visita reagendada com sucesso!');
+          notify('Visita reagendada para ' + fmtDateOnly(novaData) + '!');
         } else if (form.id === 'form-nova-os') {
           const operador = getOperadorNome(); const clienteNome = String(fd.get('clienteNome') || '').trim(); const clienteWhatsapp = String(fd.get('clienteWhatsapp') || '').replace(/\D/g, ''); const modelo = String(fd.get('modelo') || '').trim(); const defeito = String(fd.get('defeito') || '').trim();
           if (!clienteNome || !modelo || !defeito) return;
