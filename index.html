@@ -90,7 +90,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.16-v40';
+      const APP_BUILD_ID = '2026.12.17-v41';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -122,8 +122,9 @@
       const METODO_PAGAMENTO_LABEL = { pix: 'PIX', debito: 'DÉBITO', credito: 'CRÉDITO', dinheiro: 'DINHEIRO', boleto: 'BOLETO' };
 
       const STATUS_OS = {
-        aguardando_orcamento: { label: 'Aguardando Orçamento', cls: 'bg-amber-100 text-amber-800' },
-        orcamento_enviado: { label: 'Orçamento Enviado', cls: 'bg-blue-100 text-blue-800' },
+        aguardando_orcamento: { label: 'Aguardando Diagnóstico', cls: 'bg-amber-100 text-amber-800' },
+        orcamento_pronto_admin: { label: 'Diagnóstico Pronto p/ Admin', cls: 'bg-indigo-100 text-indigo-800' },
+        orcamento_enviado: { label: 'Orçamento Definido', cls: 'bg-blue-100 text-blue-800' },
         em_conserto: { label: 'Em Conserto', cls: 'bg-purple-100 text-purple-800' },
         pronto_retirada: { label: 'Pronto p/ Retirada', cls: 'bg-emerald-100 text-emerald-800' },
         entregue: { label: 'Entregue / Baixado', cls: 'bg-slate-200 text-slate-700' }
@@ -458,7 +459,13 @@
                 precoCusto: Math.max(0, Number(pr.precoCusto || 0) || 0)
               }))
             : cloneData(INITIAL_DB.produtos),
-          ordensServico: Array.isArray(p.ordensServico) ? p.ordensServico : [],
+          ordensServico: Array.isArray(p.ordensServico)
+            ? p.ordensServico.map((o) => ({
+                ...o,
+                diagnosticadoPor: o.diagnosticadoPor || null,
+                diagnosticoEm: o.diagnosticoEm || null
+              }))
+            : [],
           visitas: Array.isArray(p.visitas) ? p.visitas.map((v) => ({
             ...v,
             valorServico: Math.max(0, Number(v.valorServico || 0) || 0),
@@ -521,7 +528,7 @@
         extItensDraft: [], extAddProdId: '', metodoExterno: 'pix', navMenuVisitaId: null, ultimoNav: null,
         pcTab: 'dashboard', calMonthYm: getCurrentYmStr(), calSelectedDate: getTodayDateStr(),
         filtroCatPc: 'todos', buscaProdPc: '', buscaOsPc: '', buscaHistServPc: '', filtroTipoServPc: 'todos', filtroAuditPc: 'todos',
-        editProdutoId: null, confirmDeleteProdId: null, orcOsId: null, reciboOsId: null,
+        editProdutoId: null, confirmDeleteProdId: null, diagOsId: null, orcOsId: null, reciboOsId: null,
         reciboVendaId: null, reciboVisitaId: null, whatsModal: null, toast: ''
       };
 
@@ -937,7 +944,7 @@
           badge: 'OS OFICINA (MEIA A4)',
           code: os.numero || '',
           dateText: 'Entrada: ' + fmtDate(os.dataEntrada),
-          resp: os.entreguePor || os.recebidoPor,
+          resp: os.entreguePor || os.diagnosticadoPor || os.recebidoPor,
           sections: [
             {
               type: 'grid2',
@@ -952,8 +959,8 @@
             },
             {
               rows: [
-                { label: 'DEFEITO RELATADO', value: os.defeito },
-                ...(os.laudoTecnico ? [{ label: 'LAUDO', value: os.laudoTecnico }] : []),
+                { label: 'O QUE FOI RELATADO', value: os.defeito },
+                ...(os.laudoTecnico ? [{ label: 'PROBLEMA DIAGNOSTICADO', value: os.laudoTecnico }] : []),
                 { label: 'PRAZO ORÇAMENTO', value: os.prazoOrcamentoTexto }
               ]
             }
@@ -1124,7 +1131,7 @@
       }
 
       function calcPrazos(cat) {
-        const filaOrc = state.db.ordensServico.filter((o) => o.status === 'aguardando_orcamento').length;
+        const filaOrc = state.db.ordensServico.filter((o) => o.status === 'aguardando_orcamento' || o.status === 'orcamento_pronto_admin').length;
         const filaRep = state.db.ordensServico.filter((o) => o.status === 'em_conserto').length;
         const extra = Math.floor(filaOrc / 2);
         const minO = (cat === 'compressor' ? 2 : 1) + extra; const maxO = (cat === 'compressor' ? 5 : 4) + extra;
@@ -1141,9 +1148,9 @@
           clienteNome: os.clienteNome || '-',
           clienteContato: os.clienteWhatsapp || '-',
           servicoDesc: (os.modelo ? os.modelo + ' — ' : '') + (os.defeito || ''),
-          laudoOuObs: os.laudoTecnico || '',
+          laudoOuObs: os.laudoTecnico ? 'Diagnóstico: ' + os.laudoTecnico : '',
           responsavel: os.recebidoPor || '-',
-          concluidoPor: os.entreguePor || '-',
+          concluidoPor: os.entreguePor || os.diagnosticadoPor || '-',
           statusLabel: (STATUS_OS[os.status] && STATUS_OS[os.status].label) || os.status || '-',
           valor: Math.max(0, Number(os.valorOrcamento || 0) || 0),
           dataEntradaTexto: fmtDate(os.dataEntrada),
@@ -1406,7 +1413,7 @@
         if (state.mobileScreen === 'home') {
           const homeCards = [
             { screen: 'venda_cats', badge: 'Balcão', badgeCls: isDark ? 'text-sky-300 bg-sky-950/80 border border-sky-700/50' : 'text-[#1B75BC] bg-blue-100', border: isDark ? 'border-sky-500/40 hover:border-sky-400 shadow-[0_0_24px_rgba(27,117,188,0.16)]' : 'border-[#1B75BC]/30 hover:border-[#1B75BC]', hover: isDark ? 'hover:bg-[#0f172a]' : 'hover:bg-blue-50/70', iconBg: isDark ? 'bg-[#1B75BC] text-white shadow-[0_0_18px_rgba(27,117,188,0.45)]' : 'bg-[#1B75BC] text-white', title: 'Vendas e Balcão', desc: 'Refis, Aparelhos, Mangueiras/Conexões e Adaptadores', svg: '<path d="M3 9l1-5h16l1 5"/><path d="M4 9h16v11H4z"/><path d="M9 20v-6h6v6"/>' },
-            { screen: 'oficina', badge: 'Oficina', badgeCls: isDark ? 'text-amber-300 bg-amber-950/80 border border-amber-700/50' : 'text-slate-700 bg-slate-200', border: isDark ? 'border-amber-400/35 hover:border-amber-300' : 'border-slate-300 hover:border-slate-900', hover: isDark ? 'hover:bg-[#0f172a]' : 'hover:bg-slate-100', iconBg: isDark ? 'bg-[#131b2e] text-amber-300 border border-amber-400/30' : 'bg-slate-900 text-[#84BD41]', title: 'Entrada e Baixa de Aparelhos', desc: 'Gerar OS com fotos, prazo, comprovante e baixa', svg: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>' },
+            { screen: 'oficina', badge: 'Oficina', badgeCls: isDark ? 'text-amber-300 bg-amber-950/80 border border-amber-700/50' : 'text-slate-700 bg-slate-200', border: isDark ? 'border-amber-400/35 hover:border-amber-300' : 'border-slate-300 hover:border-slate-900', hover: isDark ? 'hover:bg-[#0f172a]' : 'hover:bg-slate-100', iconBg: isDark ? 'bg-[#131b2e] text-amber-300 border border-amber-400/30' : 'bg-slate-900 text-[#84BD41]', title: 'Entrada e Baixa de Aparelhos', desc: 'Gerar OS com fotos, diagnóstico, comprovante e baixa', svg: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>' },
             { screen: 'externos', badge: 'Rua / Moto', badgeCls: isDark ? 'text-emerald-300 bg-emerald-950/80 border border-emerald-700/50' : 'text-emerald-900 bg-emerald-200', border: isDark ? 'border-emerald-500/40 hover:border-emerald-400 shadow-[0_0_24px_rgba(132,189,65,0.14)]' : 'border-[#84BD41]/40 hover:border-[#84BD41]', hover: isDark ? 'hover:bg-[#0f172a]' : 'hover:bg-emerald-50/70', iconBg: isDark ? 'bg-emerald-400 text-slate-950 shadow-[0_0_18px_rgba(52,211,153,0.4)]' : 'bg-[#84BD41] text-slate-950', title: 'Serviços Externos', desc: 'OS numerada, imprimir, navegar e receber pagamento', svg: '<circle cx="5.5" cy="17" r="3.5"/><circle cx="18.5" cy="17" r="3.5"/><path d="M15 17h-5l-2-4h5l2-3h3"/><path d="M17 7h2l1.5 4"/>' }
           ].map((c) => '<button type="button" data-action="go-mobile" data-screen="' + c.screen + '" class="w-full min-h-[126px] bg-white ' + c.hover + ' rounded-2xl border ' + c.border + ' p-4 shadow-2xs flex items-center justify-between gap-3 text-left transition cursor-pointer"><div class="flex items-center gap-3.5 min-w-0"><div class="w-16 h-16 rounded-2xl ' + c.iconBg + ' flex items-center justify-center shrink-0"><svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' + c.svg + '</svg></div><div class="min-w-0"><span class="text-[10px] font-black uppercase ' + c.badgeCls + ' px-2 py-0.5 rounded">' + c.badge + '</span><div class="text-base font-black text-slate-900 mt-1">' + c.title + '</div><div class="text-[11px] text-slate-500 leading-snug mt-0.5">' + c.desc + '</div></div></div><span class="text-slate-400 font-black text-base shrink-0">›</span></button>').join('');
           bodyHtml = '<div class="space-y-3.5 py-1"><div><h1 class="text-lg font-black text-slate-900">Atendimento da Loja</h1><p class="text-xs text-slate-500">Operador logado: <strong>' + esc(operadorNome) + '</strong> • CNPJ ' + esc(getCompanyCnpj()) + '</p></div><div class="grid grid-cols-1 gap-3.5">' + homeCards + '</div></div>';
@@ -1449,17 +1456,23 @@
             ? state.db.ordensServico.map((os) => {
                 const st = STATUS_OS[os.status] || STATUS_OS.aguardando_orcamento;
                 const fotosHtml = Array.isArray(os.fotos) && os.fotos.length ? '<div class="flex gap-1.5 overflow-x-auto">' + os.fotos.map((src) => '<img src="' + esc(src) + '" alt="Foto OS" class="w-14 h-14 object-cover rounded-lg border border-slate-200"/>').join('') + '</div>' : '';
+                const diagBox = os.laudoTecnico
+                  ? '<div class="text-[11px] bg-blue-50/70 border border-blue-200/70 p-2 rounded-lg text-slate-800"><strong>Problema diagnosticado:</strong> ' + esc(os.laudoTecnico) + (os.diagnosticadoPor ? ' <span class="text-[10px] text-slate-500">• Por: ' + esc(os.diagnosticadoPor) + '</span>' : '') + '</div>'
+                  : '';
+                const diagBtn = os.status !== 'entregue'
+                  ? '<button type="button" data-action="open-diag-os" data-id="' + os.id + '" class="w-full bg-[#1B75BC] hover:bg-[#155d96] text-white text-[11px] font-extrabold py-2 rounded-xl cursor-pointer">' + (os.laudoTecnico ? 'Atualizar Diagnóstico (Pronto p/ Admin)' : 'Diagnosticar Problema (Pronto p/ Admin)') + '</button>'
+                  : '';
                 const baixaBtn = os.status !== 'entregue'
                   ? '<button type="button" data-action="baixar-os" data-id="' + os.id + '" class="w-full bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-extrabold py-2 rounded-xl cursor-pointer">Dar Baixa na Retirada (Manter Histórico)</button>'
                   : '<div class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg">Baixado em ' + fmtDate(os.dataEntrega) + ' • Entregue por: ' + esc(os.entreguePor || '-') + '</div>';
-                return '<div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2"><div class="flex items-center justify-between"><span class="font-black text-sm text-[#1B75BC]">' + esc(os.numero) + '</span><span class="text-[10px] font-bold px-2 py-0.5 rounded-full ' + st.cls + '">' + esc(st.label) + '</span></div><div class="text-xs font-extrabold text-slate-900">' + esc(os.modelo) + '</div><div class="text-[11px] text-slate-600">' + esc(os.clienteNome) + ' • ' + esc(os.clienteWhatsapp || 'Sem WhatsApp') + '</div><div class="text-[10px] text-slate-500">Recebido por: <strong>' + esc(os.recebidoPor || '-') + '</strong></div><p class="text-[11px] bg-slate-50 p-2 rounded-lg text-slate-700">' + esc(os.defeito) + '</p>' + fotosHtml + '<div class="flex gap-2 pt-1"><button type="button" data-action="print-os" data-id="' + os.id + '" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold py-2 rounded-xl cursor-pointer">Imprimir OS</button><button type="button" data-action="whats-os-img" data-id="' + os.id + '" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold py-2 rounded-xl cursor-pointer">Enviar WhatsApp</button></div>' + baixaBtn + '</div>';
+                return '<div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2"><div class="flex items-center justify-between"><span class="font-black text-sm text-[#1B75BC]">' + esc(os.numero) + '</span><span class="text-[10px] font-bold px-2 py-0.5 rounded-full ' + st.cls + '">' + esc(st.label) + '</span></div><div class="text-xs font-extrabold text-slate-900">' + esc(os.modelo) + '</div><div class="text-[11px] text-slate-600">' + esc(os.clienteNome) + ' • ' + esc(os.clienteWhatsapp || 'Sem WhatsApp') + '</div><div class="text-[10px] text-slate-500">Recebido por: <strong>' + esc(os.recebidoPor || '-') + '</strong></div><p class="text-[11px] bg-slate-50 p-2 rounded-lg text-slate-700"><strong>Relatado:</strong> ' + esc(os.defeito) + '</p>' + diagBox + (os.valorOrcamento > 0 ? '<div class="text-[11px] font-black text-emerald-700">Valor definido pelo Admin: ' + brl(os.valorOrcamento) + '</div>' : '') + fotosHtml + diagBtn + '<div class="flex gap-2 pt-1"><button type="button" data-action="print-os" data-id="' + os.id + '" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold py-2 rounded-xl cursor-pointer">Imprimir OS</button><button type="button" data-action="whats-os-img" data-id="' + os.id + '" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold py-2 rounded-xl cursor-pointer">Enviar WhatsApp</button></div>' + baixaBtn + '</div>';
               }).join('')
             : '<div class="bg-white p-5 rounded-2xl border border-slate-200 text-center text-xs text-slate-500">Nenhuma ordem de serviço registrada. Toque em <strong>+ Nova Entrada</strong>.</div>';
-          bodyHtml = '<div class="space-y-3"><div class="flex items-center justify-between gap-2"><div><h2 class="text-base font-black text-slate-900">Oficina (Entrada e Baixa)</h2><p class="text-[11px] text-slate-500">' + abertas + ' em aberto • ' + state.db.ordensServico.length + ' no histórico</p></div><button type="button" data-action="go-mobile" data-screen="nova_os" class="bg-[#1B75BC] text-white text-xs font-bold px-3 py-2 rounded-xl cursor-pointer">+ Nova Entrada</button></div>' + cardsOs + '</div>';
+          bodyHtml = '<div class="space-y-3"><div class="flex items-center justify-between gap-2"><div><h2 class="text-base font-black text-slate-900">Oficina (Entrada e Diagnóstico)</h2><p class="text-[11px] text-slate-500">' + abertas + ' em aberto • ' + state.db.ordensServico.length + ' no histórico</p></div><button type="button" data-action="go-mobile" data-screen="nova_os" class="bg-[#1B75BC] text-white text-xs font-bold px-3 py-2 rounded-xl cursor-pointer">+ Nova Entrada</button></div>' + cardsOs + '</div>';
         } else if (state.mobileScreen === 'nova_os') {
           const prz = calcPrazos(state.categoriaOs);
           const thumbs = state.fotosOs.map((src) => '<img src="' + esc(src) + '" alt="Anexo OS" class="w-14 h-14 object-cover rounded-lg border border-slate-300"/>').join('');
-          bodyHtml = '<form id="form-nova-os" class="space-y-3"><div class="flex items-center justify-between"><h2 class="text-base font-black text-slate-900">Nova Entrada (OS)</h2><button type="button" data-action="go-mobile" data-screen="oficina" class="text-xs font-bold text-[#1B75BC] cursor-pointer">← Ver fila</button></div><div class="bg-[#1B75BC] text-white p-3 rounded-2xl text-xs space-y-0.5"><div class="text-blue-100">Previsão de orçamento (fila: ' + prz.filaOrc + '):</div><div class="font-black text-sm">' + esc(prz.orcTexto) + '</div><div class="text-[11px] text-blue-100">Entrega: ' + esc(prz.repTexto) + '</div></div><div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2.5"><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Nome Completo do Cliente *</label><input name="clienteNome" type="text" required placeholder="Ex: João da Silva" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Telefone / WhatsApp *</label><input name="clienteWhatsapp" type="tel" required placeholder="(51) 99999-9999" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Tipo de Aparelho</label><div class="grid grid-cols-2 gap-2"><button type="button" data-action="set-cat-os" data-cat="eletronico" class="py-2 rounded-xl text-xs font-bold border cursor-pointer ' + (state.categoriaOs === 'eletronico' ? 'bg-blue-50 border-[#1B75BC] text-[#1B75BC]' : 'bg-white border-slate-200 text-slate-600') + '">Eletrônico</button><button type="button" data-action="set-cat-os" data-cat="compressor" class="py-2 rounded-xl text-xs font-bold border cursor-pointer ' + (state.categoriaOs === 'compressor' ? 'bg-blue-50 border-[#1B75BC] text-[#1B75BC]' : 'bg-white border-slate-200 text-slate-600') + '">Compressor</button></div></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Modelo do Purificador *</label><input name="modelo" type="text" required placeholder="Ex: Soft Slim Branco" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Defeito Relatado *</label><textarea name="defeito" rows="2" required placeholder="Descreva o problema..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea></div><div><label class="block w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-[#1B75BC]/40 bg-blue-50/40 text-[#1B75BC] font-bold text-xs text-center cursor-pointer">Anexar / Tirar Fotos (' + state.fotosOs.length + ')<input id="input-fotos-os" type="file" accept="image/*" multiple class="hidden"/></label>' + (thumbs ? '<div class="flex gap-2 mt-2 overflow-x-auto">' + thumbs + '</div>' : '') + '</div></div><button type="submit" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black py-3.5 px-4 rounded-2xl text-xs shadow cursor-pointer">Gerar OS e Comprovante</button></form>';
+          bodyHtml = '<form id="form-nova-os" class="space-y-3"><div class="flex items-center justify-between"><h2 class="text-base font-black text-slate-900">Nova Entrada (OS)</h2><button type="button" data-action="go-mobile" data-screen="oficina" class="text-xs font-bold text-[#1B75BC] cursor-pointer">← Ver fila</button></div><div class="bg-[#1B75BC] text-white p-3 rounded-2xl text-xs space-y-0.5"><div class="text-blue-100">Previsão de orçamento (fila: ' + prz.filaOrc + '):</div><div class="font-black text-sm">' + esc(prz.orcTexto) + '</div><div class="text-[11px] text-blue-100">Entrega: ' + esc(prz.repTexto) + '</div></div><div class="bg-white p-3.5 rounded-2xl border border-slate-200 space-y-2.5"><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Nome Completo do Cliente *</label><input name="clienteNome" type="text" required placeholder="Ex: João da Silva" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Telefone / WhatsApp *</label><input name="clienteWhatsapp" type="tel" required placeholder="(51) 99999-9999" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Tipo de Aparelho</label><div class="grid grid-cols-2 gap-2"><button type="button" data-action="set-cat-os" data-cat="eletronico" class="py-2 rounded-xl text-xs font-bold border cursor-pointer ' + (state.categoriaOs === 'eletronico' ? 'bg-blue-50 border-[#1B75BC] text-[#1B75BC]' : 'bg-white border-slate-200 text-slate-600') + '">Eletrônico</button><button type="button" data-action="set-cat-os" data-cat="compressor" class="py-2 rounded-xl text-xs font-bold border cursor-pointer ' + (state.categoriaOs === 'compressor' ? 'bg-blue-50 border-[#1B75BC] text-[#1B75BC]' : 'bg-white border-slate-200 text-slate-600') + '">Compressor</button></div></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Modelo do Purificador *</label><input name="modelo" type="text" required placeholder="Ex: Soft Slim Branco" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Problema Relatado pelo Cliente *</label><textarea name="defeito" rows="2" required placeholder="Descreva o que foi relatado na entrada..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></textarea></div><div><label class="block w-full py-2.5 px-3 rounded-xl border-2 border-dashed border-[#1B75BC]/40 bg-blue-50/40 text-[#1B75BC] font-bold text-xs text-center cursor-pointer">Fotografar / Anexar Fotos (' + state.fotosOs.length + ')<input id="input-fotos-os" type="file" accept="image/*" multiple class="hidden"/></label>' + (thumbs ? '<div class="flex gap-2 mt-2 overflow-x-auto">' + thumbs + '</div>' : '') + '</div></div><button type="submit" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black py-3.5 px-4 rounded-2xl text-xs shadow cursor-pointer">Gerar OS e Comprovante</button></form>';
         } else if (state.mobileScreen === 'externos' && !state.visitaPagamentoId) {
           const cardsVis = state.db.visitas.length
             ? state.db.visitas.map((v) => {
@@ -1658,7 +1671,10 @@
           const cardsOs = osFiltradas.length
             ? osFiltradas.map((os) => {
                 const st = STATUS_OS[os.status] || STATUS_OS.aguardando_orcamento;
-                return '<div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="font-black text-base text-[#1B75BC]">' + esc(os.numero) + '</span><span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ' + st.cls + '">' + esc(st.label) + '</span></div><span class="text-xs text-slate-500">Recebido por: <strong>' + esc(os.recebidoPor || '-') + '</strong>' + (os.entreguePor ? ' • Entregue por: <strong>' + esc(os.entreguePor) + '</strong>' : '') + '</span></div><div class="text-sm font-bold text-slate-900">' + esc(os.modelo) + ' — <span class="font-normal">' + esc(os.clienteNome) + '</span></div><div class="text-[11px] text-slate-600">Celular: <strong>' + esc(os.clienteWhatsapp || '-') + '</strong> • Entrada: <strong>' + fmtDate(os.dataEntrada) + '</strong>' + (os.dataEntrega ? ' • Saída: <strong>' + fmtDate(os.dataEntrega) + '</strong>' : '') + '</div><div class="text-xs text-slate-600"><strong>Defeito:</strong> ' + esc(os.defeito) + '</div>' + (os.valorOrcamento > 0 ? '<div class="text-xs font-black text-emerald-700">Orçamento: ' + brl(os.valorOrcamento) + '</div>' : '') + '<div class="flex flex-wrap items-center justify-between gap-2 pt-1"><div class="flex flex-wrap gap-2"><button type="button" data-action="open-orc" data-id="' + os.id + '" class="bg-[#1B75BC] text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Editar Orçamento</button><button type="button" data-action="print-os" data-id="' + os.id + '" class="bg-slate-100 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS</button><button type="button" data-action="whats-os-img" data-id="' + os.id + '" class="bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Enviar WhatsApp</button>' + (os.status !== 'entregue' ? '<button type="button" data-action="baixar-os-pc" data-id="' + os.id + '" class="bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Dar Baixa (Retirada)</button>' : '') + '</div><button type="button" data-action="ask-del-os" data-id="' + os.id + '" class="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">' + TRASH_SVG + '<span>Excluir OS</span></button></div></div>';
+                const diagLinha = os.laudoTecnico
+                  ? '<div class="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-2.5"><strong>Problema diagnosticado:</strong> ' + esc(os.laudoTecnico) + (os.diagnosticadoPor ? ' <span class="text-[11px] text-slate-500">• Técnico: <strong>' + esc(os.diagnosticadoPor) + '</strong></span>' : '') + '</div>'
+                  : '<div class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5">Aguardando diagnóstico do técnico</div>';
+                return '<div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="font-black text-base text-[#1B75BC]">' + esc(os.numero) + '</span><span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ' + st.cls + '">' + esc(st.label) + '</span></div><span class="text-xs text-slate-500">Recebido por: <strong>' + esc(os.recebidoPor || '-') + '</strong>' + (os.entreguePor ? ' • Entregue por: <strong>' + esc(os.entreguePor) + '</strong>' : '') + '</span></div><div class="text-sm font-bold text-slate-900">' + esc(os.modelo) + ' — <span class="font-normal">' + esc(os.clienteNome) + '</span></div><div class="text-[11px] text-slate-600">WhatsApp: <strong>' + esc(os.clienteWhatsapp || '-') + '</strong> • Entrada: <strong>' + fmtDate(os.dataEntrada) + '</strong>' + (os.dataEntrega ? ' • Saída: <strong>' + fmtDate(os.dataEntrega) + '</strong>' : '') + '</div><div class="text-xs text-slate-600"><strong>O que foi relatado:</strong> ' + esc(os.defeito) + '</div>' + diagLinha + (os.valorOrcamento > 0 ? '<div class="text-xs font-black text-emerald-700">Orçamento definido: ' + brl(os.valorOrcamento) + '</div>' : '') + '<div class="flex flex-wrap items-center justify-between gap-2 pt-1"><div class="flex flex-wrap gap-2"><button type="button" data-action="open-orc" data-id="' + os.id + '" class="bg-[#1B75BC] text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Editar Relato, Diagnóstico e Valor</button><button type="button" data-action="print-os" data-id="' + os.id + '" class="bg-slate-100 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS</button><button type="button" data-action="whats-os-img" data-id="' + os.id + '" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Enviar WhatsApp</button>' + (os.status !== 'entregue' ? '<button type="button" data-action="baixar-os-pc" data-id="' + os.id + '" class="bg-slate-900 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">Dar Baixa (Retirada)</button>' : '') + '</div><button type="button" data-action="ask-del-os" data-id="' + os.id + '" class="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer">' + TRASH_SVG + '<span>Excluir OS</span></button></div></div>';
               }).join('')
             : '<p class="text-xs text-slate-400 py-6 text-center">Nenhuma OS encontrada.</p>';
           content = '<div class="flex flex-wrap items-center justify-between gap-2"><h1 class="text-xl font-black text-slate-900">Oficina & Controle de Responsáveis</h1><input id="input-busca-os-pc" type="search" placeholder="Buscar OS, cliente, celular ou aparelho..." value="' + esc(state.buscaOsPc) + '" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white w-full sm:w-72"/></div><div class="space-y-3">' + cardsOs + '</div>';
@@ -1718,6 +1734,21 @@
 
       function renderModals() {
         let html = '';
+
+        if (state.diagOsId) {
+          const os = state.db.ordensServico.find((o) => o.id === state.diagOsId);
+          if (os) {
+            html += modalShell(
+              'Diagnóstico Técnico — ' + os.numero,
+              '<div class="text-slate-700">Aparelho: <strong>' + esc(os.modelo) + '</strong> • Cliente: <strong>' + esc(os.clienteNome) + '</strong></div>' +
+              '<div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-[11px] text-slate-700"><strong>O que foi relatado na entrada:</strong> ' + esc(os.defeito) + '</div>' +
+              '<div><label class="font-bold text-slate-700 block mb-1">Problema diagnosticado pelo técnico *</label><textarea name="laudoTecnico" rows="3" required placeholder="Descreva o problema encontrado na avaliação..." class="w-full p-2.5 rounded-xl border border-slate-300 text-xs bg-white">' + esc(os.laudoTecnico || '') + '</textarea></div>' +
+              '<div class="text-[11px] text-slate-500">O valor do orçamento será definido e informado ao cliente pelo administrador.</div>' +
+              '<button type="submit" class="w-full bg-[#84BD41] hover:bg-[#73a836] text-slate-950 font-black py-2.5 rounded-xl cursor-pointer">Pronto (Enviar Diagnóstico ao Admin)</button>',
+              { formId: 'form-diag-os', dataId: os.id, headerCls: 'bg-[#1B75BC] text-white', closeCls: 'text-white', noPrint: true }
+            );
+          }
+        }
 
         if (state.naoExecutadoVisitaId) {
           const vis = state.db.visitas.find((v) => v.id === state.naoExecutadoVisitaId);
@@ -1788,8 +1819,8 @@
             const docBody = '<div id="area-impressao-recibo" class="doc-meia-a4 p-3">' +
               docCabecalhoPdfHtml('OS OFICINA (MEIA A4)', os.numero, 'Entrada: ' + fmtDate(os.dataEntrada)) +
               '<div class="doc-box"><div class="doc-grid-2"><div><strong>CLIENTE:</strong> ' + esc(os.clienteNome) + '</div><div><strong>FONE/WHATS:</strong> ' + esc(os.clienteWhatsapp || '-') + '</div><div><strong>APARELHO:</strong> ' + esc(os.modelo) + '</div><div><strong>STATUS:</strong> ' + esc(stLabel) + '</div><div><strong>SAÍDA:</strong> ' + esc(os.dataEntrega ? fmtDate(os.dataEntrega) : 'Pendente') + '</div><div><strong>ORÇAMENTO:</strong> ' + (os.valorOrcamento > 0 ? brl(os.valorOrcamento) : 'A avaliar') + '</div></div></div>' +
-              '<div class="doc-box"><div><strong>DEFEITO RELATADO:</strong> ' + esc(os.defeito) + '</div>' + (os.laudoTecnico ? '<div class="mt-1"><strong>LAUDO:</strong> ' + esc(os.laudoTecnico) + '</div>' : '') + '<div class="mt-1 text-[9.5px]"><strong>PRAZO ORÇAMENTO:</strong> ' + esc(os.prazoOrcamentoTexto) + '</div></div>' +
-              docAssinaturaHtml(os.entreguePor || os.recebidoPor) +
+              '<div class="doc-box"><div><strong>O QUE FOI RELATADO:</strong> ' + esc(os.defeito) + '</div>' + (os.laudoTecnico ? '<div class="mt-1"><strong>PROBLEMA DIAGNOSTICADO:</strong> ' + esc(os.laudoTecnico) + '</div>' : '') + '<div class="mt-1 text-[9.5px]"><strong>PRAZO ORÇAMENTO:</strong> ' + esc(os.prazoOrcamentoTexto) + '</div></div>' +
+              docAssinaturaHtml(os.entreguePor || os.diagnosticadoPor || os.recebidoPor) +
               '</div>';
             html += modalShell('OS Oficina — ' + os.numero, docBody + '<div class="p-3 bg-slate-50 border-t border-slate-200 flex gap-2 no-print"><button type="button" data-action="window-print" class="flex-1 bg-[#1B75BC] text-white font-bold py-2.5 rounded-xl cursor-pointer">Imprimir (Meia A4)</button><button type="button" data-action="whats-os-img" data-id="' + os.id + '" class="flex-1 bg-emerald-600 text-white font-bold py-2.5 rounded-xl cursor-pointer">Enviar WhatsApp</button></div>', { maxW: 'max-w-lg', headerNoPrint: true, bodyCls: '' });
           }
@@ -1855,7 +1886,7 @@
 
         if (state.orcOsId) {
           const os = state.db.ordensServico.find((o) => o.id === state.orcOsId);
-          if (os) html += modalShell('Orçamento — ' + os.numero, '<div><label class="font-bold text-slate-700 block mb-1">Laudo Técnico</label><textarea name="laudoTecnico" rows="3" class="w-full p-2.5 rounded-xl border border-slate-300">' + esc(os.laudoTecnico || '') + '</textarea></div><div><label class="font-bold text-slate-700 block mb-1">Valor Orçamento (R$)</label><input name="valorOrcamento" type="text" inputmode="decimal" value="' + esc(os.valorOrcamento || '') + '" class="w-full p-2.5 rounded-xl border border-slate-300 text-sm font-bold"/></div><button type="submit" class="w-full bg-[#1B75BC] text-white font-bold py-2.5 rounded-xl cursor-pointer">Salvar Orçamento</button>', { formId: 'form-edit-orc', dataId: os.id, noPrint: true });
+          if (os) html += modalShell('Orçamento e Edição — ' + os.numero, '<div><label class="font-bold text-slate-700 block mb-1">O que foi relatado na entrada</label><textarea name="defeito" rows="2" required class="w-full p-2.5 rounded-xl border border-slate-300 text-xs bg-white">' + esc(os.defeito || '') + '</textarea></div><div><label class="font-bold text-slate-700 block mb-1">Problema diagnosticado pelo técnico</label><textarea name="laudoTecnico" rows="2" class="w-full p-2.5 rounded-xl border border-slate-300 text-xs bg-white">' + esc(os.laudoTecnico || '') + '</textarea></div><div><label class="font-bold text-slate-700 block mb-1">Valor do Orçamento (R$) *</label><input name="valorOrcamento" type="text" inputmode="decimal" required value="' + esc(os.valorOrcamento || '') + '" class="w-full p-2.5 rounded-xl border border-slate-300 text-sm font-bold"/></div><button type="submit" class="w-full bg-[#1B75BC] hover:bg-[#155d96] text-white font-black py-2.5 rounded-xl cursor-pointer">Salvar Orçamento p/ Informar Cliente</button>', { formId: 'form-edit-orc', dataId: os.id, noPrint: true });
         }
 
         if (state.whatsModal) {
@@ -1871,7 +1902,7 @@
         state.showInstallHelpModal = false; state.inviteModal = null; state.showPassModal = false;
         state.reciboOsId = null; state.reciboVendaId = null; state.reciboVisitaId = null;
         state.editProdutoId = null; state.editProdutoImagem = ''; state.confirmDeleteProdId = null;
-        state.orcOsId = null; state.whatsModal = null;
+        state.diagOsId = null; state.orcOsId = null; state.whatsModal = null;
       }
 
       document.addEventListener('keydown', (e) => {
@@ -2061,7 +2092,7 @@
           if (!clienteNome || !modelo || !defeito) return;
           const num = nextSequentialCode(state.db.ordensServico, 'numero', 'OS-', 101, 4);
           const prz = calcPrazos(state.categoriaOs);
-          const novaOs = { id: 'os-' + Date.now(), numero: num, clienteNome, clienteWhatsapp, categoria: state.categoriaOs, modelo, defeito, laudoTecnico: '', fotos: state.fotosOs.slice(), status: 'aguardando_orcamento', valorOrcamento: 0, prazoOrcamentoTexto: prz.orcTexto, prazoEntregaTexto: prz.repTexto, dataEntrada: new Date().toISOString(), dataEntrega: null, recebidoPor: operador, entreguePor: null };
+          const novaOs = { id: 'os-' + Date.now(), numero: num, clienteNome, clienteWhatsapp, categoria: state.categoriaOs, modelo, defeito, laudoTecnico: '', fotos: state.fotosOs.slice(), status: 'aguardando_orcamento', valorOrcamento: 0, prazoOrcamentoTexto: prz.orcTexto, prazoEntregaTexto: prz.repTexto, dataEntrada: new Date().toISOString(), dataEntrega: null, recebidoPor: operador, diagnosticadoPor: null, diagnosticoEm: null, entreguePor: null };
           state.db.ordensServico.unshift(novaOs);
           addAudit('oficina', 'RECEBEU APARELHO', operador, num + ' • ' + modelo + ' (' + clienteNome + ')');
           pushPcAlert('Entrada Oficina • ' + num, modelo + ' (' + clienteNome + ') • Recebeu: ' + operador, 'OS');
@@ -2098,10 +2129,54 @@
           state.db.funcionarios.push(novoFunc);
           addAudit('equipe', 'CRIOU FUNCIONÁRIO', 'Administrador', nome + ' (' + cargo + ') • Login: ' + loginGerado);
           saveDb(); openFuncionarioInvite(novoFunc); render(); notify('Conta criada para ' + nome + '!');
+        } else if (form.id === 'form-diag-os') {
+          const id = form.dataset.id;
+          const laudo = String(fd.get('laudoTecnico') || '').trim();
+          if (!laudo) { notify('Descreva o problema diagnosticado.'); return; }
+          const os = state.db.ordensServico.find((o) => o.id === id);
+          if (!os) return;
+          const operador = getOperadorNome();
+          const nowIso = new Date().toISOString();
+          state.db.ordensServico = state.db.ordensServico.map((o) =>
+            o.id === id
+              ? {
+                  ...o,
+                  laudoTecnico: laudo,
+                  diagnosticadoPor: operador,
+                  diagnosticoEm: nowIso,
+                  status: o.status === 'aguardando_orcamento' ? 'orcamento_pronto_admin' : o.status
+                }
+              : o
+          );
+          addAudit('oficina', 'DIAGNOSTICOU OS', operador, os.numero + ' • ' + os.modelo + ' • Diagnóstico: ' + laudo);
+          pushPcAlert('Diagnóstico Pronto (' + os.numero + ') • ' + os.clienteNome, os.modelo + ' • Diagnóstico: ' + laudo + ' • Técnico: ' + operador, 'ORÇAR');
+          state.diagOsId = null;
+          saveDb();
+          render();
+          notify('Diagnóstico enviado para o administrador definir o valor!');
         } else if (form.id === 'form-edit-orc') {
-          const id = form.dataset.id; const laudo = String(fd.get('laudoTecnico') || '').trim(); const val = parseMoneyInput(fd.get('valorOrcamento'));
-          state.db.ordensServico = state.db.ordensServico.map((o) => (o.id === id ? { ...o, laudoTecnico: laudo, valorOrcamento: val, status: val > 0 ? 'orcamento_enviado' : o.status } : o));
-          state.orcOsId = null; saveDb(); render(); notify('Orçamento atualizado!');
+          const id = form.dataset.id;
+          const defeito = String(fd.get('defeito') || '').trim();
+          const laudo = String(fd.get('laudoTecnico') || '').trim();
+          const val = parseMoneyInput(fd.get('valorOrcamento'));
+          const os = state.db.ordensServico.find((o) => o.id === id);
+          if (!os) return;
+          state.db.ordensServico = state.db.ordensServico.map((o) =>
+            o.id === id
+              ? {
+                  ...o,
+                  defeito: defeito || o.defeito,
+                  laudoTecnico: laudo,
+                  valorOrcamento: val,
+                  status: val > 0 && (o.status === 'aguardando_orcamento' || o.status === 'orcamento_pronto_admin') ? 'orcamento_enviado' : o.status
+                }
+              : o
+          );
+          addAudit('oficina', 'DEFINIU ORÇAMENTO', 'Administrador', os.numero + ' • ' + os.clienteNome + ' • Valor: ' + brl(val));
+          state.orcOsId = null;
+          saveDb();
+          render();
+          notify('Orçamento salvo e pronto para enviar ao cliente!');
         }
       });
 
@@ -2111,7 +2186,10 @@
         const act = el.getAttribute('data-action'); const id = el.getAttribute('data-id');
 
         if (act === 'sync-now') syncFromCloud(true);
-        else if (act === 'ag-ext-add') {
+        else if (act === 'open-diag-os') {
+          state.diagOsId = id;
+          render();
+        } else if (act === 'ag-ext-add') {
           const selEl = document.getElementById('select-agendar-ext-prod');
           const qtdEl = document.getElementById('input-agendar-ext-qtd');
           const chosenId = (selEl && selEl.value) || state.agendarExtProdId || (state.db.produtos[0] && state.db.produtos[0].id);
