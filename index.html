@@ -63,7 +63,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.16-v35';
+      const APP_BUILD_ID = '2026.12.16-v36';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -419,7 +419,7 @@
         pcTab: 'dashboard', calMonthYm: getCurrentYmStr(), calSelectedDate: getTodayDateStr(),
         filtroCatPc: 'todos', buscaProdPc: '', buscaOsPc: '', buscaHistServPc: '', filtroTipoServPc: 'todos', filtroAuditPc: 'todos',
         editProdutoId: null, confirmDeleteProdId: null, orcOsId: null, reciboOsId: null,
-        reciboVendaId: null, reciboVisitaId: null, imagePreviewModal: null, whatsModal: null, toast: ''
+        reciboVendaId: null, reciboVisitaId: null, whatsModal: null, toast: ''
       };
 
       let saveQueue = Promise.resolve();
@@ -770,48 +770,22 @@
         const dataUrl = canvas.toDataURL('image/png');
         const whatsUrl = buildWhatsUrl(phoneRaw, '');
 
-        const triggerDownload = () => {
-          const a = document.createElement('a');
-          a.href = dataUrl;
-          a.download = fileName;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-        };
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
 
-        canvas.toBlob((blob) => {
-          const file = blob ? new File([blob], fileName, { type: 'image/png' }) : null;
-          if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
-            navigator.share({
-              title: (docModel.badge || 'OS') + ' ' + (docModel.code || ''),
-              files: [file]
-            }).then(() => {
-              notify('Imagem enviada para o WhatsApp!');
-            }).catch(() => {
-              triggerDownload();
-              try { window.open(whatsUrl, '_blank', 'noopener,noreferrer'); } catch (err) {}
-              notify('Imagem baixada! Anexe na conversa do WhatsApp.');
-            });
-            return;
-          }
+        state.reciboOsId = null;
+        state.reciboVisitaId = null;
+        state.reciboVendaId = null;
+        render();
 
-          triggerDownload();
-          try {
-            window.open(whatsUrl, '_blank', 'noopener,noreferrer');
-          } catch (err) {}
-          state.reciboOsId = null;
-          state.reciboVisitaId = null;
-          state.reciboVendaId = null;
-          state.imagePreviewModal = {
-            titulo: (docModel.badge || 'Documento') + ' — ' + (docModel.code || ''),
-            dataUrl,
-            fileName,
-            phoneRaw: phoneRaw || '',
-            whatsUrl
-          };
-          render();
-          notify('Conversa aberta no WhatsApp e imagem baixada!');
-        }, 'image/png');
+        try {
+          window.open(whatsUrl, '_blank', 'noopener,noreferrer');
+        } catch (err) {}
+        notify('Abrindo WhatsApp do cliente e baixando imagem...');
       }
 
       function getOsOficinaDocModel(os) {
@@ -1590,15 +1564,6 @@
       function renderModals() {
         let html = '';
 
-        if (state.imagePreviewModal) {
-          const im = state.imagePreviewModal;
-          html += modalShell(
-            im.titulo,
-            '<div class="space-y-3"><div class="border border-slate-300 rounded-xl overflow-hidden bg-slate-50 p-2 flex justify-center"><img src="' + esc(im.dataUrl) + '" alt="Documento" class="max-h-[55vh] w-auto object-contain shadow-sm"/></div><div class="text-[11px] text-slate-600 text-center">Imagem salva como <strong>' + esc(im.fileName) + '</strong>. Se o WhatsApp não anexar automaticamente, anexe a imagem baixada na conversa.</div><div class="grid grid-cols-2 gap-2"><a href="' + esc(im.dataUrl) + '" download="' + esc(im.fileName) + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl text-center">Baixar Novamente</a><a href="' + esc(im.whatsUrl) + '" target="_blank" rel="noopener noreferrer" data-action="close-modals" class="bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2.5 rounded-xl text-center">Abrir WhatsApp</a></div></div>',
-            { maxW: 'max-w-lg', headerCls: 'bg-emerald-600 text-white', closeCls: 'text-white', bodyCls: 'p-4 space-y-3 text-xs', noPrint: true }
-          );
-        }
-
         if (state.naoExecutadoVisitaId) {
           const vis = state.db.visitas.find((v) => v.id === state.naoExecutadoVisitaId);
           if (vis) {
@@ -2193,7 +2158,6 @@
         else if (act === 'copy-whats') { if (state.whatsModal) copyTextSafe(state.whatsModal.texto, 'Texto copiado!'); }
         else if (act === 'window-print') window.print();
         else if (act === 'close-modals') {
-          state.imagePreviewModal = null;
           state.confirmAction = null; state.naoExecutadoVisitaId = null; state.reagendarVisitaId = null;
           state.editFuncId = null; state.confirmDeleteFuncId = null;
           state.showInstallHelpModal = false; state.inviteModal = null; state.showPassModal = false;
