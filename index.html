@@ -63,7 +63,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.16-v34';
+      const APP_BUILD_ID = '2026.12.16-v35';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -533,7 +533,7 @@
 
       function renderDocImageCanvas(docModel) {
         const scale = 2;
-        const w = 595; // Largura proporcional meia folha A4 (A5: 148mm)
+        const w = 595;
         const pad = 22;
         const innerW = w - pad * 2;
         const emp = getCompanyInfo();
@@ -587,7 +587,6 @@
         ctx.lineWidth = 2;
         ctx.strokeRect(8, 8, w - 16, totalH - 16);
 
-        // Logotipo real da Casa dos Purificadores
         drawBrandLogoOnCtx(ctx, pad, 18, 48);
 
         ctx.fillStyle = '#1B75BC';
@@ -603,7 +602,6 @@
         ctx.font = '700 10.5px Inter, sans-serif';
         ctx.fillText('CNPJ: ' + (emp.cnpj || DEFAULT_CNPJ) + (chave ? ' • PIX: ' + chave : ''), pad + 56, 76);
 
-        // Badge do documento à direita
         const badgeText = String(docModel.badge || 'DOCUMENTO');
         ctx.font = '900 10px Inter, sans-serif';
         const badgeW = Math.max(118, ctx.measureText(badgeText).width + 16);
@@ -766,7 +764,7 @@
         return canvas;
       }
 
-      async function sendDocImageToClienteWhatsApp(docModel, phoneRaw) {
+      function sendDocImageToClienteWhatsApp(docModel, phoneRaw) {
         const canvas = renderDocImageCanvas(docModel);
         const fileName = (docModel.fileBase || 'comprovante') + '.png';
         const dataUrl = canvas.toDataURL('image/png');
@@ -781,32 +779,39 @@
           document.body.removeChild(a);
         };
 
-        try {
-          const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        canvas.toBlob((blob) => {
           const file = blob ? new File([blob], fileName, { type: 'image/png' }) : null;
           if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
-            await navigator.share({
+            navigator.share({
               title: (docModel.badge || 'OS') + ' ' + (docModel.code || ''),
               files: [file]
+            }).then(() => {
+              notify('Imagem enviada para o WhatsApp!');
+            }).catch(() => {
+              triggerDownload();
+              try { window.open(whatsUrl, '_blank', 'noopener,noreferrer'); } catch (err) {}
+              notify('Imagem baixada! Anexe na conversa do WhatsApp.');
             });
-            notify('Imagem compartilhada!');
             return;
           }
-        } catch (err) {}
 
-        triggerDownload();
-        state.reciboOsId = null;
-        state.reciboVisitaId = null;
-        state.reciboVendaId = null;
-        state.imagePreviewModal = {
-          titulo: (docModel.badge || 'Documento') + ' — ' + (docModel.code || ''),
-          dataUrl,
-          fileName,
-          phoneRaw: phoneRaw || '',
-          whatsUrl
-        };
-        render();
-        notify('Imagem gerada e baixada! Clique em Abrir WhatsApp do Cliente para anexar.');
+          triggerDownload();
+          try {
+            window.open(whatsUrl, '_blank', 'noopener,noreferrer');
+          } catch (err) {}
+          state.reciboOsId = null;
+          state.reciboVisitaId = null;
+          state.reciboVendaId = null;
+          state.imagePreviewModal = {
+            titulo: (docModel.badge || 'Documento') + ' — ' + (docModel.code || ''),
+            dataUrl,
+            fileName,
+            phoneRaw: phoneRaw || '',
+            whatsUrl
+          };
+          render();
+          notify('Conversa aberta no WhatsApp e imagem baixada!');
+        }, 'image/png');
       }
 
       function getOsOficinaDocModel(os) {
