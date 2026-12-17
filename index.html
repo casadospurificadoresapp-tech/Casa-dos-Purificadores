@@ -63,7 +63,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.16-v36';
+      const APP_BUILD_ID = '2026.12.16-v37';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -770,22 +770,41 @@
         const dataUrl = canvas.toDataURL('image/png');
         const whatsUrl = buildWhatsUrl(phoneRaw, '');
 
-        const a = document.createElement('a');
-        a.href = dataUrl;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+        const triggerDownload = () => {
+          const a = document.createElement('a');
+          a.href = dataUrl;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        };
 
-        state.reciboOsId = null;
-        state.reciboVisitaId = null;
-        state.reciboVendaId = null;
-        render();
+        canvas.toBlob((blob) => {
+          const file = blob ? new File([blob], fileName, { type: 'image/png' }) : null;
+          if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+            navigator.share({
+              title: (docModel.badge || 'OS') + ' ' + (docModel.code || ''),
+              files: [file]
+            }).then(() => {
+              notify('Imagem compartilhada!');
+            }).catch(() => {
+              triggerDownload();
+              try { window.open(whatsUrl, '_blank', 'noopener,noreferrer'); } catch (err) {}
+              notify('Imagem baixada! Anexe na conversa do cliente.');
+            });
+            return;
+          }
 
-        try {
-          window.open(whatsUrl, '_blank', 'noopener,noreferrer');
-        } catch (err) {}
-        notify('Abrindo WhatsApp do cliente e baixando imagem...');
+          triggerDownload();
+          try {
+            window.open(whatsUrl, '_blank', 'noopener,noreferrer');
+          } catch (err) {}
+          state.reciboOsId = null;
+          state.reciboVisitaId = null;
+          state.reciboVendaId = null;
+          render();
+          notify('WhatsApp aberto e imagem baixada para anexar!');
+        }, 'image/png');
       }
 
       function getOsOficinaDocModel(os) {
