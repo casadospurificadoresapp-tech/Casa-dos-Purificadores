@@ -90,7 +90,7 @@
 
   <script>
     (function () {
-      const APP_BUILD_ID = '2026.12.17-v45';
+      const APP_BUILD_ID = '2026.12.17-v46';
       const SUPABASE_URL = 'https://jehcxpyutfnbsdkuglqj.supabase.co';
       const SUPABASE_KEY = 'sb_publishable_k-zNQyfuagIpgyj7maDJhw_cgPX0Edo';
       const CLOUD_ROW_ID = 'casa_purificadores_main';
@@ -152,18 +152,19 @@
           { id: 'f-3', nome: 'Diego Martins', cargo: 'Técnico Externo (Moto)', celular: '51997778899', login: 'diego.martins', senha: '1234', ativo: true }
         ],
         produtos: [
-          { id: 'p-1', nome: 'Refil Original Soft Everest 2 em 1', categoria: 'refis', compativel: 'Soft Star / Slim / Fit / Plus', precoCusto: 55, precoVenda: 135, estoqueAtual: 4, estoqueMinimo: 6, imagem: '' },
-          { id: 'p-2', nome: 'Refil Alcalino Ionizador 7 Estágios', categoria: 'refis', compativel: 'Soft / IBBL / Master Pure', precoCusto: 62, precoVenda: 149.9, estoqueAtual: 15, estoqueMinimo: 6, imagem: '' },
-          { id: 'p-3', nome: 'Purificador Compressor Soft Slim Branco', categoria: 'aparelhos', compativel: 'Bivolt • Água Gelada por Compressor', precoCusto: 890, precoVenda: 1490, estoqueAtual: 6, estoqueMinimo: 2, imagem: '' },
-          { id: 'p-4', nome: 'Purificador Eletrônico Compact Flow', categoria: 'aparelhos', compativel: 'Bivolt • Placa Eletrônica', precoCusto: 460, precoVenda: 799, estoqueAtual: 8, estoqueMinimo: 3, imagem: '' },
-          { id: 'p-5', nome: 'Mangueira Atóxica 1/4" (Metro) + Engate Rápido', categoria: 'mangueiras_conexoes', compativel: 'Padrão Purificadores', precoCusto: 14, precoVenda: 38, estoqueAtual: 24, estoqueMinimo: 8, imagem: '' },
-          { id: 'p-6', nome: 'Registro T Cromado 1/2" com Canopla', categoria: 'mangueiras_conexoes', compativel: 'Ponto de Parede / Pia', precoCusto: 22, precoVenda: 59, estoqueAtual: 12, estoqueMinimo: 5, imagem: '' },
-          { id: 'p-7', nome: 'Adaptador Rosca Macho/Fêmea 1/2" p/ 1/4"', categoria: 'adaptadores', compativel: 'Torneiras e Filtros', precoCusto: 9, precoVenda: 24, estoqueAtual: 19, estoqueMinimo: 6, imagem: '' },
-          { id: 'p-8', nome: 'Adaptador Derivação Latão + Vedação', categoria: 'adaptadores', compativel: 'Linha Residencial', precoCusto: 16, precoVenda: 42, estoqueAtual: 3, estoqueMinimo: 5, imagem: '' }
+          { id: 'p-1', nome: 'Refil Original Soft Everest 2 em 1', categoria: 'refis', compativel: 'Soft Star / Slim / Fit / Plus', precoCusto: 55, precoVenda: 135, estoqueAtual: 4, estoqueMinimo: 6, durabilidadeMeses: 6, imagem: '' },
+          { id: 'p-2', nome: 'Refil Alcalino Ionizador 7 Estágios', categoria: 'refis', compativel: 'Soft / IBBL / Master Pure', precoCusto: 62, precoVenda: 149.9, estoqueAtual: 15, estoqueMinimo: 6, durabilidadeMeses: 6, imagem: '' },
+          { id: 'p-3', nome: 'Purificador Compressor Soft Slim Branco', categoria: 'aparelhos', compativel: 'Bivolt • Água Gelada por Compressor', precoCusto: 890, precoVenda: 1490, estoqueAtual: 6, estoqueMinimo: 2, durabilidadeMeses: 0, imagem: '' },
+          { id: 'p-4', nome: 'Purificador Eletrônico Compact Flow', categoria: 'aparelhos', compativel: 'Bivolt • Placa Eletrônica', precoCusto: 460, precoVenda: 799, estoqueAtual: 8, estoqueMinimo: 3, durabilidadeMeses: 0, imagem: '' },
+          { id: 'p-5', nome: 'Mangueira Atóxica 1/4" (Metro) + Engate Rápido', categoria: 'mangueiras_conexoes', compativel: 'Padrão Purificadores', precoCusto: 14, precoVenda: 38, estoqueAtual: 24, estoqueMinimo: 8, durabilidadeMeses: 0, imagem: '' },
+          { id: 'p-6', nome: 'Registro T Cromado 1/2" com Canopla', categoria: 'mangueiras_conexoes', compativel: 'Ponto de Parede / Pia', precoCusto: 22, precoVenda: 59, estoqueAtual: 12, estoqueMinimo: 5, durabilidadeMeses: 0, imagem: '' },
+          { id: 'p-7', nome: 'Adaptador Rosca Macho/Fêmea 1/2" p/ 1/4"', categoria: 'adaptadores', compativel: 'Torneiras e Filtros', precoCusto: 9, precoVenda: 24, estoqueAtual: 19, estoqueMinimo: 6, durabilidadeMeses: 0, imagem: '' },
+          { id: 'p-8', nome: 'Adaptador Derivação Latão + Vedação', categoria: 'adaptadores', compativel: 'Linha Residencial', precoCusto: 16, precoVenda: 42, estoqueAtual: 3, estoqueMinimo: 5, durabilidadeMeses: 0, imagem: '' }
         ],
         ordensServico: [],
         visitas: [],
         vendas: [],
+        lembretesTroca: [],
         alertasAoVivo: [],
         auditoria: []
       };
@@ -212,6 +213,13 @@
         const d = new Date(val);
         if (Number.isNaN(d.getTime())) return '';
         return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      };
+      const addMonthsIso = (isoStr, months) => {
+        const base = new Date(isoStr || Date.now());
+        if (Number.isNaN(base.getTime())) return new Date().toISOString();
+        const mAdd = Math.max(1, parseInt(String(months || 6), 10) || 6);
+        const target = new Date(base.getFullYear(), base.getMonth() + mAdd, base.getDate(), base.getHours(), base.getMinutes(), base.getSeconds());
+        return target.toISOString();
       };
       const getDateOffsetStr = (daysOffset) => {
         const now = new Date();
@@ -335,6 +343,43 @@
           textoCurto: ativa
             ? 'NA GARANTIA (90 dias corridos • ' + Math.max(0, diasRestantes) + ' dia(s) restante(s) • até ' + validadeStr + ')'
             : 'FORA DA GARANTIA (90 dias corridos encerrados em ' + validadeStr + ')'
+        };
+      }
+
+      function getLembreteStatusInfo(lem) {
+        const prevMs = parseTimestamp(lem && lem.proximaTrocaEm);
+        const agoraMs = Date.now();
+        const dayMs = 86400000;
+        const diffDays = prevMs ? Math.ceil((prevMs - agoraMs) / dayMs) : 0;
+        if (lem && lem.avisado) {
+          return {
+            code: 'avisado',
+            label: 'Já Avisado',
+            badgeCls: 'bg-slate-200 text-slate-700',
+            detalhePrazo: 'Previsto: ' + fmtDateOnly(toYmdFromAny(lem.proximaTrocaEm))
+          };
+        }
+        if (diffDays <= 0) {
+          return {
+            code: 'vencido',
+            label: 'Hora de Trocar',
+            badgeCls: 'bg-red-100 text-red-800',
+            detalhePrazo: 'Prazo atingido há ' + Math.abs(diffDays) + ' dia(s) (' + fmtDateOnly(toYmdFromAny(lem.proximaTrocaEm)) + ')'
+          };
+        }
+        if (diffDays <= 10) {
+          return {
+            code: 'proximo',
+            label: 'Vence em ' + diffDays + ' dia(s)',
+            badgeCls: 'bg-amber-100 text-amber-900',
+            detalhePrazo: 'Previsto para ' + fmtDateOnly(toYmdFromAny(lem.proximaTrocaEm))
+          };
+        }
+        return {
+          code: 'no_prazo',
+          label: 'No Prazo (' + diffDays + 'd)',
+          badgeCls: 'bg-emerald-100 text-emerald-800',
+          detalhePrazo: 'Previsto para ' + fmtDateOnly(toYmdFromAny(lem.proximaTrocaEm))
         };
       }
 
@@ -501,6 +546,7 @@
                 ...pr,
                 estoqueAtual: Math.max(0, parseInt(String(pr.estoqueAtual || 0), 10) || 0),
                 estoqueMinimo: Math.max(0, parseInt(String(pr.estoqueMinimo || 0), 10) || 0),
+                durabilidadeMeses: Math.max(0, parseInt(String(pr.durabilidadeMeses != null ? pr.durabilidadeMeses : (pr.categoria === 'refis' ? 6 : 0)), 10) || 0),
                 precoVenda: Math.max(0, Number(pr.precoVenda || 0) || 0),
                 precoCusto: Math.max(0, Number(pr.precoCusto || 0) || 0)
               }))
@@ -539,6 +585,14 @@
             subtotal: Math.max(0, Number(v.subtotal || v.valorTotal || 0) || 0),
             valorTotal: Math.max(0, Number(v.valorTotal || 0) || 0)
           })) : [],
+          lembretesTroca: Array.isArray(p.lembretesTroca)
+            ? p.lembretesTroca.map((l) => ({
+                ...l,
+                durabilidadeMeses: Math.max(1, parseInt(String(l.durabilidadeMeses || 6), 10) || 6),
+                avisado: Boolean(l.avisado),
+                avisadoEm: l.avisadoEm || null
+              }))
+            : [],
           alertasAoVivo: Array.isArray(p.alertasAoVivo) ? p.alertasAoVivo : [],
           auditoria: Array.isArray(p.auditoria) ? p.auditoria : []
         };
@@ -575,7 +629,7 @@
         categoriaOs: 'eletronico', fotosOs: [], novoProdutoImagem: '', editProdutoImagem: '', visitaPagamentoId: null,
         agendarExtItens: [], agendarExtProdId: '', agendarExtQtd: 1,
         extItensDraft: [], extAddProdId: '', metodoExterno: 'pix', navMenuVisitaId: null, ultimoNav: null,
-        pcTab: 'dashboard', calMonthYm: getCurrentYmStr(), calSelectedDate: getTodayDateStr(),
+        pcTab: 'dashboard', filtroLembretePc: 'todos', calMonthYm: getCurrentYmStr(), calSelectedDate: getTodayDateStr(),
         filtroCatPc: 'todos', buscaProdPc: '', buscaOsPc: '', buscaHistServPc: '', filtroTipoServPc: 'todos', filtroAuditPc: 'todos',
         editProdutoId: null, confirmDeleteProdId: null, diagOsId: null, orcOsId: null, reciboOsId: null,
         reciboVendaId: null, reciboVisitaId: null, whatsModal: null, toast: ''
@@ -725,6 +779,46 @@
           '• *Total:* ' + brl(vnd.valorTotal) + '\n' +
           '• *Abrir comprovante:* ' + link
         );
+      }
+
+      function buildLembreteWhatsMsg(lem) {
+        const prevStr = fmtDateOnly(toYmdFromAny(lem.proximaTrocaEm));
+        return (
+          'Olá ' + lem.clienteNome + ', aqui é da *' + getCompanyName() + '*! ' +
+          'Passando para avisar sobre a troca do *' + lem.produtoNome + '* (' + lem.durabilidadeMeses + ' meses de durabilidade), ' +
+          'instalado em ' + fmtDateOnly(toYmdFromAny(lem.instaladoEm)) + ' (prazo previsto: ' + prevStr + '). ' +
+          'Quer agendar a reposição ou troca?'
+        );
+      }
+
+      function registrarLembretesDeTroca(vis, itensExecutados, dataExecIso) {
+        if (!Array.isArray(itensExecutados) || !itensExecutados.length) return;
+        if (!Array.isArray(state.db.lembretesTroca)) state.db.lembretesTroca = [];
+
+        itensExecutados.forEach((it) => {
+          const prod = state.db.produtos.find((p) => p.id === it.produtoId);
+          const meses = Math.max(0, parseInt(String((prod && prod.durabilidadeMeses) != null ? prod.durabilidadeMeses : (it.durabilidadeMeses || 0)), 10) || 0);
+          if (meses <= 0) return;
+
+          const proxIso = addMonthsIso(dataExecIso, meses);
+          const lemId = 'lem-' + (vis.id || Date.now()) + '-' + it.produtoId;
+          state.db.lembretesTroca.unshift({
+            id: lemId,
+            visitaId: vis.id,
+            numeroOs: vis.numeroOs || 'OS-EXT',
+            clienteNome: vis.clienteNome || '-',
+            clienteWhatsapp: vis.clienteWhatsapp || '',
+            endereco: vis.endereco || '',
+            produtoId: it.produtoId,
+            produtoNome: it.nome,
+            qtd: it.qtd || 1,
+            durabilidadeMeses: meses,
+            instaladoEm: dataExecIso,
+            proximaTrocaEm: proxIso,
+            avisado: false,
+            avisadoEm: null
+          });
+        });
       }
 
       function detectTipoPessoaFromDoc(docStr, fallbackTipo) {
@@ -1315,7 +1409,7 @@
             const totalFinal = calcVisitaTotal(vis);
             const isTravado = Boolean(vis.formaPagamentoTravada && vis.formaPagamentoPrevista);
             const metodoAtivo = isTravado ? vis.formaPagamentoPrevista : state.metodoExterno;
-            const prodOpts = state.db.produtos.map((p) => '<option value="' + esc(p.id) + '"' + (state.extAddProdId === p.id ? ' selected' : '') + '>' + esc((p.categoria === 'refis' ? '[Refil] ' : '') + p.nome + ' • Est: ' + p.estoqueAtual) + '</option>').join('');
+            const prodOpts = state.db.produtos.map((p) => '<option value="' + esc(p.id) + '"' + (state.extAddProdId === p.id ? ' selected' : '') + '>' + esc((p.categoria === 'refis' ? '[Refil] ' : '') + p.nome + ' • Est: ' + p.estoqueAtual + (p.durabilidadeMeses > 0 ? ' • ' + p.durabilidadeMeses + 'm' : '')) + '</option>').join('');
             const draftRows = state.extItensDraft.length
               ? state.extItensDraft.map((it) => '<div class="flex items-center justify-between gap-2 bg-slate-50 px-2.5 py-2 rounded-xl border border-slate-200 text-xs"><div class="min-w-0"><div class="font-bold text-slate-900 truncate">' + it.qtd + 'x ' + esc(it.nome) + '</div><div class="text-[10px] text-slate-500">' + brl(it.unitario) + ' un.</div></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" data-action="ext-item-dec" data-id="' + it.produtoId + '" class="w-6 h-6 rounded-lg bg-white border border-slate-300 font-black text-[#1B75BC] cursor-pointer">-</button><span class="font-black px-1">' + it.qtd + '</span><button type="button" data-action="ext-item-inc" data-id="' + it.produtoId + '" class="w-6 h-6 rounded-lg bg-white border border-slate-300 font-black text-[#1B75BC] cursor-pointer">+</button><button type="button" data-action="ext-item-rm" data-id="' + it.produtoId + '" class="text-red-600 font-bold px-1.5 cursor-pointer">✕</button></div></div>').join('')
               : '<div class="text-[11px] text-slate-400 py-1">Nenhum refil ou produto adicionado para baixa.</div>';
@@ -1347,12 +1441,16 @@
       function renderPc() {
         const todosServicos = getTodosServicosHistorico();
         const executadosRua = getServicosExternosExecutados();
+        const lembretes = Array.isArray(state.db.lembretesTroca) ? state.db.lembretesTroca : [];
+        const lembretesPendentesQtd = lembretes.filter((l) => !l.avisado).length;
+
         const tabs = [
           ['dashboard', 'Painel & Alertas'],
           ['produtos', 'Produtos & Preços (' + state.db.produtos.length + ')'],
           ['visitas', 'Agendar Visitas (' + state.db.visitas.length + ')'],
           ['oficina', 'Oficina & OS (' + state.db.ordensServico.length + ')'],
           ['calendario_rua', 'Calendário de Rua (' + executadosRua.length + ')'],
+          ['lembretes_troca', 'Lembretes de Troca (' + lembretesPendentesQtd + ')'],
           ['historico_servicos', 'Histórico de Serviços (' + todosServicos.length + ')'],
           ['funcionarios', 'Funcionários & Senhas (' + state.db.funcionarios.length + ')'],
           ['auditoria', 'Auditoria / Quem Fez'],
@@ -1372,6 +1470,21 @@
             ? criticos.map((p) => '<div class="p-3 rounded-xl border border-red-200 bg-red-50/70 flex items-center justify-between"><div><div class="text-xs font-extrabold text-slate-900">' + esc(p.nome) + '</div><div class="text-[11px] text-slate-600">Mínimo: ' + p.estoqueMinimo + ' un.</div></div><span class="text-xs font-black bg-red-600 text-white px-2.5 py-1 rounded-lg">' + p.estoqueAtual + ' un.</span></div>').join('')
             : '<p class="text-xs text-slate-500">Todos os itens estão acima do estoque mínimo.</p>';
           content = '<div><h1 class="text-xl font-black text-slate-900">Painel do Administrador</h1><p class="text-xs text-slate-500">' + esc(getCompanyName()) + ' • CNPJ ' + esc(getCompanyCnpj()) + '</p>' + cloudErrorDetailHtml() + '</div><div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"><div class="p-4 rounded-2xl border border-slate-200 bg-slate-50"><div class="text-xs font-semibold text-slate-500">Vendas Balcão</div><div class="text-2xl font-black text-slate-900 mt-1">' + brl(totalBalcao) + '</div></div><div class="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/60"><div class="text-xs font-bold text-emerald-800">Serviços Externos Pagos</div><div class="text-2xl font-black text-emerald-800 mt-1">' + brl(totalExt) + '</div></div><div class="p-4 rounded-2xl border border-slate-200 bg-slate-50"><div class="text-xs font-semibold text-slate-500">OS Abertas na Oficina</div><div class="text-2xl font-black text-[#1B75BC] mt-1">' + abertasOs + '</div></div><div class="p-4 rounded-2xl border border-red-200 bg-red-50/60"><div class="text-xs font-bold text-red-700">Estoque Crítico</div><div class="text-2xl font-black text-red-700 mt-1">' + criticos.length + '</div></div></div><div class="grid grid-cols-1 lg:grid-cols-2 gap-5"><div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3"><div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2"><h2 class="font-extrabold text-sm text-slate-900">Alertas e Pagamentos ao Vivo</h2><span class="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">TEMPO REAL</span></div>' + (state.db.alertasAoVivo.length ? '<button type="button" data-action="ask-clear-alertas" class="text-[10px] font-extrabold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-2.5 py-1 rounded-lg cursor-pointer">Limpar Alertas</button>' : '') + '</div><div class="space-y-2 max-h-72 overflow-y-auto">' + feed + '</div></div><div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3"><h2 class="font-extrabold text-sm text-slate-900">Itens Abaixo do Mínimo</h2><div class="space-y-2">' + criticosHtml + '</div></div></div>';
+        } else if (state.pcTab === 'lembretes_troca') {
+          const filtrosLem = [['todos', 'Todos'], ['pendentes', 'A Avisar'], ['avisados', 'Já Avisados']].map(([fId, lbl]) => '<button type="button" data-action="filter-lembrete-pc" data-filtro="' + fId + '" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ' + (state.filtroLembretePc === fId ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700') + '">' + esc(lbl) + '</button>').join('');
+          const listaLem = lembretes.filter((l) => {
+            if (state.filtroLembretePc === 'pendentes') return !l.avisado;
+            if (state.filtroLembretePc === 'avisados') return Boolean(l.avisado);
+            return true;
+          });
+          const cardsLem = listaLem.length
+            ? listaLem.map((l) => {
+                const stInfo = getLembreteStatusInfo(l);
+                return '<div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="text-xs font-black text-white bg-slate-900 px-2.5 py-0.5 rounded">' + esc(l.numeroOs || 'OS-EXT') + '</span><span class="text-[11px] font-black px-2.5 py-0.5 rounded-full ' + stInfo.badgeCls + '">' + esc(stInfo.label) + '</span></div><span class="text-xs font-bold text-[#1B75BC]">' + esc(stInfo.detalhePrazo) + '</span></div><div class="text-sm font-black text-slate-900">' + esc(l.clienteNome) + ' <span class="text-xs font-semibold text-slate-500">• WhatsApp: ' + esc(l.clienteWhatsapp || '-') + '</span></div><div class="text-xs text-slate-700"><strong>Item / Filtro:</strong> ' + l.qtd + 'x ' + esc(l.produtoNome) + ' • <strong>Durabilidade:</strong> ' + l.durabilidadeMeses + ' mês(es)</div><div class="text-[11px] text-slate-500">Instalado em: <strong>' + esc(fmtDateOnly(toYmdFromAny(l.instaladoEm))) + '</strong>' + (l.endereco ? ' • ' + esc(l.endereco) : '') + '</div><div class="flex flex-wrap gap-2 pt-1"><button type="button" data-action="whats-lembrete" data-id="' + l.id + '" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-1.5 rounded-xl cursor-pointer">Avisar no WhatsApp</button>' + (!l.avisado ? '<button type="button" data-action="marcar-lembrete-avisado" data-id="' + l.id + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-3.5 py-1.5 rounded-xl cursor-pointer">Marcar como Avisado</button>' : '') + '</div></div>';
+              }).join('')
+            : '<div class="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-400 font-semibold">Nenhum lembrete de troca encontrado para este filtro.</div>';
+
+          content = '<div><h1 class="text-xl font-black text-slate-900">Lembretes Automáticos de Troca (Por Durabilidade)</h1><p class="text-xs text-slate-500">Calculado automaticamente na conclusão do serviço externo com base na durabilidade cadastrada de cada produto</p></div><div class="flex flex-wrap gap-1.5">' + filtrosLem + '</div><div class="space-y-3">' + cardsLem + '</div>';
         } else if (state.pcTab === 'calendario_rua') {
           const ym = state.calMonthYm || getCurrentYmStr();
           const [ymY, ymM] = ym.split('-').map((n) => parseInt(n, 10));
@@ -1446,10 +1559,11 @@
           const rows = filtrados.length
             ? filtrados.map((p) => {
                 const catName = (CATEGORIAS_VENDA.find((c) => c.id === p.categoria) || { label: p.categoria }).label;
-                return '<tr><td class="py-3 px-4"><div class="flex items-center gap-2.5">' + produtoThumbHtml(p.imagem, p.nome, 'w-11 h-11') + '<div class="min-w-0"><div class="flex items-center gap-1.5"><span class="font-bold text-slate-900">' + esc(p.nome) + '</span><button type="button" data-action="edit-prod" data-id="' + p.id + '" title="Configurar ou excluir produto" class="p-1 rounded-lg text-slate-500 hover:text-[#1B75BC] hover:bg-blue-50 transition cursor-pointer shrink-0">' + GEAR_SVG + '</button></div><div class="text-slate-500 text-[11px]">' + esc(p.compativel || '') + '</div></div></div></td><td class="py-3 px-4 font-bold text-[#1B75BC]">' + esc(catName) + '</td><td class="py-3 px-4">' + brl(p.precoCusto) + '</td><td class="py-3 px-4 font-black text-slate-900">' + brl(p.precoVenda) + '</td><td class="py-3 px-4"><span class="px-2.5 py-1 rounded-full font-bold ' + (p.estoqueAtual <= p.estoqueMinimo ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-800') + '">' + p.estoqueAtual + ' un.</span></td><td class="py-3 px-4 text-right"><button type="button" data-action="edit-prod" data-id="' + p.id + '" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1B75BC] font-bold cursor-pointer">' + GEAR_SVG + '<span>Gerenciar</span></button></td></tr>';
+                const durTxt = p.durabilidadeMeses > 0 ? p.durabilidadeMeses + ' mês(es)' : 'Não se aplica';
+                return '<tr><td class="py-3 px-4"><div class="flex items-center gap-2.5">' + produtoThumbHtml(p.imagem, p.nome, 'w-11 h-11') + '<div class="min-w-0"><div class="flex items-center gap-1.5"><span class="font-bold text-slate-900">' + esc(p.nome) + '</span><button type="button" data-action="edit-prod" data-id="' + p.id + '" title="Configurar ou excluir produto" class="p-1 rounded-lg text-slate-500 hover:text-[#1B75BC] hover:bg-blue-50 transition cursor-pointer shrink-0">' + GEAR_SVG + '</button></div><div class="text-slate-500 text-[11px]">' + esc(p.compativel || '') + '</div></div></div></td><td class="py-3 px-4 font-bold text-[#1B75BC]">' + esc(catName) + '</td><td class="py-3 px-4 font-semibold text-slate-700">' + esc(durTxt) + '</td><td class="py-3 px-4 font-black text-slate-900">' + brl(p.precoVenda) + '</td><td class="py-3 px-4"><span class="px-2.5 py-1 rounded-full font-bold ' + (p.estoqueAtual <= p.estoqueMinimo ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-800') + '">' + p.estoqueAtual + ' un.</span></td><td class="py-3 px-4 text-right"><button type="button" data-action="edit-prod" data-id="' + p.id + '" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1B75BC] font-bold cursor-pointer">' + GEAR_SVG + '<span>Gerenciar</span></button></td></tr>';
               }).join('')
             : '<tr><td colspan="6" class="py-6 px-4 text-center text-slate-400 font-semibold">Nenhum produto encontrado para o filtro atual.</td></tr>';
-          content = '<div><h1 class="text-xl font-black text-slate-900">Produtos, Nomes e Preços</h1><p class="text-xs text-slate-500">Crie novos itens com foto ou clique na engrenagem ao lado do produto para editar ou excluir</p></div><form id="form-novo-produto" class="bg-slate-50 p-4 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-6 gap-2.5 items-end"><div class="md:col-span-2"><label class="text-[11px] font-bold text-slate-700 block mb-1">Nome do Produto *</label><input name="nome" type="text" required placeholder="Ex: Refil Carbon Block 10&quot;" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Categoria *</label><select name="categoria" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">' + catOpts + '</select></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Preço Venda (R$) *</label><input name="precoVenda" type="text" inputmode="decimal" required placeholder="129.90" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-bold"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Estoque Inicial *</label><input name="estoqueAtual" type="number" required value="10" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><button type="submit" class="w-full bg-[#1B75BC] hover:bg-[#155d96] text-white font-extrabold text-xs py-2.5 px-3 rounded-xl cursor-pointer">+ Lançar Produto</button></div><div class="md:col-span-2"><input name="compativel" type="text" placeholder="Compatibilidade / Detalhes (opcional)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><input name="precoCusto" type="text" inputmode="decimal" placeholder="Custo R$ (opcional)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div class="md:col-span-3 flex items-center gap-2">' + produtoThumbHtml(state.novoProdutoImagem, 'Prévia', 'w-10 h-10') + '<label class="flex-1 py-2 px-3 rounded-xl border border-dashed border-[#1B75BC]/50 bg-white hover:bg-blue-50/50 text-[#1B75BC] font-bold text-xs text-center cursor-pointer">' + (state.novoProdutoImagem ? 'Trocar Imagem do Produto' : '+ Anexar Pequena Imagem do Produto') + '<input id="input-img-novo-prod" type="file" accept="image/*" class="hidden"/></label>' + (state.novoProdutoImagem ? '<button type="button" data-action="clear-novo-prod-img" class="px-2.5 py-2 rounded-xl bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer">Remover</button>' : '') + '</div></form><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex flex-wrap gap-1.5">' + filtroBtns + '</div><input id="input-busca-prod-pc" type="search" placeholder="Buscar produto ou modelo..." value="' + esc(state.buscaProdPc) + '" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white w-full sm:w-64"/></div><div class="overflow-x-auto border border-slate-200 rounded-2xl"><table class="w-full text-left text-xs"><thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase"><tr><th class="py-3 px-4">Produto</th><th class="py-3 px-4">Categoria</th><th class="py-3 px-4">Custo</th><th class="py-3 px-4">Preço Venda</th><th class="py-3 px-4">Estoque</th><th class="py-3 px-4 text-right">Ação</th></tr></thead><tbody class="divide-y divide-slate-100">' + rows + '</tbody></table></div>';
+          content = '<div><h1 class="text-xl font-black text-slate-900">Produtos, Nomes e Preços</h1><p class="text-xs text-slate-500">Cadastre a durabilidade em meses de cada filtro/produto para calcular a próxima troca automaticamente</p></div><form id="form-novo-produto" class="bg-slate-50 p-4 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-6 gap-2.5 items-end"><div class="md:col-span-2"><label class="text-[11px] font-bold text-slate-700 block mb-1">Nome do Produto *</label><input name="nome" type="text" required placeholder="Ex: Refil Carbon Block 10&quot;" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Categoria *</label><select name="categoria" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">' + catOpts + '</select></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Preço Venda (R$) *</label><input name="precoVenda" type="text" inputmode="decimal" required placeholder="129.90" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-bold"/></div><div><label class="text-[11px] font-bold text-slate-700 block mb-1">Estoque Inicial *</label><input name="estoqueAtual" type="number" required value="10" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><button type="submit" class="w-full bg-[#1B75BC] hover:bg-[#155d96] text-white font-extrabold text-xs py-2.5 px-3 rounded-xl cursor-pointer">+ Lançar Produto</button></div><div class="md:col-span-2"><input name="compativel" type="text" placeholder="Compatibilidade / Detalhes (opcional)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><input name="precoCusto" type="text" inputmode="decimal" placeholder="Custo R$ (opcional)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"/></div><div><label class="text-[10px] font-bold text-slate-600 block mb-0.5">Durabilidade (meses)</label><input name="durabilidadeMeses" type="number" min="0" value="6" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-bold"/></div><div class="md:col-span-2 flex items-center gap-2">' + produtoThumbHtml(state.novoProdutoImagem, 'Prévia', 'w-10 h-10') + '<label class="flex-1 py-2 px-3 rounded-xl border border-dashed border-[#1B75BC]/50 bg-white hover:bg-blue-50/50 text-[#1B75BC] font-bold text-xs text-center cursor-pointer">' + (state.novoProdutoImagem ? 'Trocar Imagem' : '+ Foto') + '<input id="input-img-novo-prod" type="file" accept="image/*" class="hidden"/></label>' + (state.novoProdutoImagem ? '<button type="button" data-action="clear-novo-prod-img" class="px-2 py-2 rounded-xl bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer">✕</button>' : '') + '</div></form><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex flex-wrap gap-1.5">' + filtroBtns + '</div><input id="input-busca-prod-pc" type="search" placeholder="Buscar produto ou modelo..." value="' + esc(state.buscaProdPc) + '" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs bg-white w-full sm:w-64"/></div><div class="overflow-x-auto border border-slate-200 rounded-2xl"><table class="w-full text-left text-xs"><thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase"><tr><th class="py-3 px-4">Produto</th><th class="py-3 px-4">Categoria</th><th class="py-3 px-4">Durabilidade</th><th class="py-3 px-4">Preço Venda</th><th class="py-3 px-4">Estoque</th><th class="py-3 px-4 text-right">Ação</th></tr></thead><tbody class="divide-y divide-slate-100">' + rows + '</tbody></table></div>';
         } else if (state.pcTab === 'visitas') {
           const techOpts = state.db.funcionarios.filter((f) => f.ativo !== false).map((f) => '<option value="' + esc(f.nome) + '">' + esc(f.nome) + '</option>').join('');
           const prodVendaOpts = state.db.produtos.map((p) => {
@@ -1529,11 +1643,12 @@
                 const garBadge = srv.garantiaInfo
                   ? '<div class="text-[11px] font-extrabold px-3 py-1.5 rounded-xl border ' + (srv.garantiaInfo.temEntrega ? (srv.garantiaInfo.ativa ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-800') : 'bg-slate-50 border-slate-200 text-slate-700') + '">' + esc(srv.garantiaInfo.textoCurto) + '</div>'
                   : '';
-                return '<div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="text-xs font-black text-white bg-slate-900 px-2.5 py-0.5 rounded">' + esc(srv.numeroOs) + '</span><span class="text-[11px] font-black px-2.5 py-0.5 rounded-full ' + (srv.origem === 'oficina' ? 'bg-blue-100 text-[#1B75BC]' : 'bg-emerald-100 text-emerald-800') + '">' + esc(srv.origemLabel) + '</span><span class="text-[11px] font-bold bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full">' + esc(srv.statusLabel) + '</span></div><span class="text-xs font-black text-slate-900">' + brl(srv.valor) + '</span></div><div class="text-sm font-black text-slate-900">' + esc(srv.clienteNome) + ' <span class="text-xs font-semibold text-slate-500">• Celular: ' + esc(srv.clienteContato) + '</span></div><div class="text-xs text-slate-700"><strong>Serviço:</strong> ' + esc(srv.servicoDesc) + '</div>' + (srv.laudoOuObs ? '<div class="text-[11px] text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg">' + esc(srv.laudoOuObs) + '</div>' : '') + garBadge + '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-[11px]"><div><span class="text-slate-500 block">Entrada / Agendamento:</span><strong class="text-slate-900">' + esc(srv.dataEntradaTexto) + '</strong></div><div><span class="text-slate-500 block">Saída / Conclusão:</span><strong class="text-emerald-800">' + esc(srv.dataSaidaTexto) + '</strong></div></div><div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600"><div>Responsável: <strong>' + esc(srv.responsavel) + '</strong>' + (srv.concluidoPor && srv.concluidoPor !== '-' ? ' • Finalizado por: <strong>' + esc(srv.concluidoPor) + '</strong>' : '') + '</div><div class="flex gap-1.5"><button type="button" data-action="' + srv.printAction + '" data-id="' + srv.id + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS</button><button type="button" data-action="' + srv.whatsAction + '" data-id="' + srv.id + '" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer">Enviar WhatsApp</button></div></div></div>';
+                const delAction = srv.origem === 'oficina' ? 'ask-del-os' : 'ask-del-visita';
+                return '<div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><span class="text-xs font-black text-white bg-slate-900 px-2.5 py-0.5 rounded">' + esc(srv.numeroOs) + '</span><span class="text-[11px] font-black px-2.5 py-0.5 rounded-full ' + (srv.origem === 'oficina' ? 'bg-blue-100 text-[#1B75BC]' : 'bg-emerald-100 text-emerald-800') + '">' + esc(srv.origemLabel) + '</span><span class="text-[11px] font-bold bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full">' + esc(srv.statusLabel) + '</span></div><span class="text-xs font-black text-slate-900">' + brl(srv.valor) + '</span></div><div class="text-sm font-black text-slate-900">' + esc(srv.clienteNome) + ' <span class="text-xs font-semibold text-slate-500">• Celular: ' + esc(srv.clienteContato) + '</span></div><div class="text-xs text-slate-700"><strong>Serviço:</strong> ' + esc(srv.servicoDesc) + '</div>' + (srv.laudoOuObs ? '<div class="text-[11px] text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg">' + esc(srv.laudoOuObs) + '</div>' : '') + garBadge + '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-[11px]"><div><span class="text-slate-500 block">Entrada / Agendamento:</span><strong class="text-slate-900">' + esc(srv.dataEntradaTexto) + '</strong></div><div><span class="text-slate-500 block">Saída / Conclusão:</span><strong class="text-emerald-800">' + esc(srv.dataSaidaTexto) + '</strong></div></div><div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600"><div>Responsável: <strong>' + esc(srv.responsavel) + '</strong>' + (srv.concluidoPor && srv.concluidoPor !== '-' ? ' • Finalizado por: <strong>' + esc(srv.concluidoPor) + '</strong>' : '') + '</div><div class="flex flex-wrap gap-1.5"><button type="button" data-action="' + srv.printAction + '" data-id="' + srv.id + '" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-3 py-1.5 rounded-xl cursor-pointer">Imprimir OS</button><button type="button" data-action="' + srv.whatsAction + '" data-id="' + srv.id + '" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer">Enviar WhatsApp</button><button type="button" data-action="' + delAction + '" data-id="' + srv.id + '" class="inline-flex items-center gap-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold px-3 py-1.5 rounded-xl cursor-pointer">' + TRASH_SVG + '<span>Excluir Este</span></button></div></div></div>';
               }).join('')
             : '<div class="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs text-slate-400 font-semibold">Nenhum serviço encontrado para a pesquisa informada.</div>';
 
-          content = '<div><h1 class="text-xl font-black text-slate-900">Histórico Completo e Garantia de 90 Dias Corridos</h1><p class="text-xs text-slate-500">Pesquise por número da OS, nome do cliente ou celular para ver o que foi feito, quando foi feito e se está na garantia</p></div><div class="flex flex-wrap items-center justify-between gap-2.5"><div class="flex flex-wrap gap-1.5">' + tipoFiltros + '</div><input id="input-busca-hist-serv" type="search" placeholder="Pesquisar OS, cliente ou celular..." value="' + esc(state.buscaHistServPc) + '" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white w-full sm:w-80"/></div><div class="space-y-3">' + cardsServ + '</div>';
+          content = '<div><h1 class="text-xl font-black text-slate-900">Histórico Completo e Garantia de 90 Dias Corridos</h1><p class="text-xs text-slate-500">Pesquise por número da OS, nome do cliente ou celular • Exclusão apenas individual com confirmação</p></div><div class="flex flex-wrap items-center justify-between gap-2.5"><div class="flex flex-wrap gap-1.5">' + tipoFiltros + '</div><input id="input-busca-hist-serv" type="search" placeholder="Pesquisar OS, cliente ou celular..." value="' + esc(state.buscaHistServPc) + '" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white w-full sm:w-80"/></div><div class="space-y-3">' + cardsServ + '</div>';
         } else if (state.pcTab === 'funcionarios') {
           const cardsFunc = state.db.funcionarios.map((f) => {
             const vendasF = state.db.vendas.filter((v) => v.vendedor === f.nome);
@@ -1548,9 +1663,9 @@
           const filtros = [['todos', 'Tudo'], ['venda', 'Vendas'], ['oficina', 'Oficina (Recebeu/Entregou)'], ['externo', 'Externos'], ['produto', 'Produtos']].map(([fId, lbl]) => '<button type="button" data-action="filter-audit-pc" data-tipo="' + fId + '" class="px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ' + (state.filtroAuditPc === fId ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700') + '">' + esc(lbl) + '</button>').join('');
           const listaAud = state.filtroAuditPc === 'todos' ? state.db.auditoria : state.db.auditoria.filter((a) => a.tipo === state.filtroAuditPc);
           const rowsAud = listaAud.length
-            ? listaAud.map((a) => '<tr class="hover:bg-slate-50/80"><td class="py-3 px-4 text-slate-500 whitespace-nowrap">' + fmtDate(a.hora) + '</td><td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-blue-50 text-[#1B75BC] font-black text-[10px]">' + esc(a.acao) + '</span></td><td class="py-3 px-4 font-extrabold text-slate-900">' + esc(a.responsavel) + '</td><td class="py-3 px-4 text-slate-700">' + esc(a.detalhe) + '</td><td class="py-3 px-4 text-right"><button type="button" data-action="del-audit-item" data-id="' + a.id + '" title="Apagar este registro do histórico" class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer">' + TRASH_SVG + '</button></td></tr>').join('')
+            ? listaAud.map((a) => '<tr class="hover:bg-slate-50/80"><td class="py-3 px-4 text-slate-500 whitespace-nowrap">' + fmtDate(a.hora) + '</td><td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-blue-50 text-[#1B75BC] font-black text-[10px]">' + esc(a.acao) + '</span></td><td class="py-3 px-4 font-extrabold text-slate-900">' + esc(a.responsavel) + '</td><td class="py-3 px-4 text-slate-700">' + esc(a.detalhe) + '</td><td class="py-3 px-4 text-right"><button type="button" data-action="ask-del-audit" data-id="' + a.id + '" title="Excluir este registro com confirmação" class="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer">' + TRASH_SVG + '</button></td></tr>').join('')
             : '<tr><td colspan="5" class="py-8 px-4 text-center text-slate-400 font-semibold">Nenhum registro no histórico.</td></tr>';
-          content = '<div class="flex flex-wrap items-center justify-between gap-2"><div><h1 class="text-xl font-black text-slate-900">Auditoria — Quem Vendeu, Recebeu e Entregou</h1><p class="text-xs text-slate-500">CNPJ ' + esc(getCompanyCnpj()) + ' • Apague registros individuais na lixeira ou limpe o histórico</p></div>' + (listaAud.length ? '<button type="button" data-action="ask-clear-audit" class="inline-flex items-center gap-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-extrabold px-3.5 py-2 rounded-xl cursor-pointer">' + TRASH_SVG + '<span>' + (state.filtroAuditPc === 'todos' ? 'Limpar Todo o Histórico' : 'Limpar Esta Categoria') + '</span></button>' : '') + '</div><div class="flex flex-wrap gap-1.5">' + filtros + '</div><div class="overflow-x-auto border border-slate-200 rounded-2xl"><table class="w-full text-left text-xs"><thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase"><tr><th class="py-3 px-4">Data / Hora</th><th class="py-3 px-4">Ação</th><th class="py-3 px-4">Funcionário</th><th class="py-3 px-4">Detalhes</th><th class="py-3 px-4 text-right">Apagar</th></tr></thead><tbody class="divide-y divide-slate-100">' + rowsAud + '</tbody></table></div>';
+          content = '<div class="flex flex-wrap items-center justify-between gap-2"><div><h1 class="text-xl font-black text-slate-900">Auditoria — Quem Vendeu, Recebeu e Entregou</h1><p class="text-xs text-slate-500">CNPJ ' + esc(getCompanyCnpj()) + ' • Exclusão apenas individual com confirmação de segurança</p></div></div><div class="flex flex-wrap gap-1.5">' + filtros + '</div><div class="overflow-x-auto border border-slate-200 rounded-2xl"><table class="w-full text-left text-xs"><thead class="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase"><tr><th class="py-3 px-4">Data / Hora</th><th class="py-3 px-4">Ação</th><th class="py-3 px-4">Funcionário</th><th class="py-3 px-4">Detalhes</th><th class="py-3 px-4 text-right">Excluir</th></tr></thead><tbody class="divide-y divide-slate-100">' + rowsAud + '</tbody></table></div>';
         } else if (state.pcTab === 'configuracoes') {
           const pixCfg = state.db.pixConfig || { chaveAleatoria: '', recebedor: '', cidade: '' };
           const admCfg = state.db.adminAuth || { login: 'admin', senha: '1234', nome: 'Administrador' };
@@ -1617,7 +1732,7 @@
 
         if (state.confirmAction) {
           const ca = state.confirmAction;
-          html += modalShell(ca.titulo, '<p class="text-slate-700 leading-relaxed">' + esc(ca.mensagem) + '</p><div class="flex gap-2 pt-1"><button type="button" data-action="close-modals" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl cursor-pointer">Cancelar</button><button type="button" data-action="exec-confirm" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-black py-2.5 rounded-xl cursor-pointer">' + esc(ca.botaoTexto || 'Sim, Apagar') + '</button></div>', { headerCls: 'border-b border-slate-200 text-red-700', noPrint: true });
+          html += modalShell(ca.titulo, '<p class="text-slate-700 leading-relaxed">' + esc(ca.mensagem) + '</p><div class="flex gap-2 pt-1"><button type="button" data-action="close-modals" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2.5 rounded-xl cursor-pointer">Cancelar</button><button type="button" data-action="exec-confirm" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-black py-2.5 rounded-xl cursor-pointer">' + esc(ca.botaoTexto || 'Sim, Confirmar') + '</button></div>', { headerCls: 'border-b border-slate-200 text-red-700', noPrint: true });
         }
 
         if (state.editFuncId) {
@@ -1708,7 +1823,7 @@
             const delSec = state.confirmDeleteProdId === editProd.id
               ? '<div class="p-3 rounded-xl bg-red-50 border border-red-200 space-y-2"><div class="font-extrabold text-red-800">Confirmar exclusão definitiva de "' + esc(editProd.nome) + '"?</div><div class="flex gap-2"><button type="button" data-action="confirm-del-prod" data-id="' + editProd.id + '" class="flex-1 bg-red-600 hover:bg-red-700 text-white font-black py-2 rounded-xl cursor-pointer">Sim, Excluir Produto</button><button type="button" data-action="cancel-del-prod" class="flex-1 bg-white border border-slate-300 text-slate-700 font-bold py-2 rounded-xl cursor-pointer">Cancelar</button></div></div>'
               : '<div class="flex gap-2 pt-1"><button type="button" data-action="ask-del-prod" data-id="' + editProd.id + '" class="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-extrabold py-2.5 px-3.5 rounded-xl cursor-pointer">Excluir</button><button type="submit" class="flex-1 bg-[#1B75BC] hover:bg-[#155d96] text-white font-bold py-2.5 rounded-xl cursor-pointer">Salvar Alterações</button></div>';
-            html += modalShell('Configurar Produto', '<div><label class="font-bold text-slate-700 block mb-1">Nome do Produto *</label><input name="nome" type="text" required value="' + esc(editProd.nome) + '" class="w-full p-2.5 rounded-xl border border-slate-300"/></div><div class="grid grid-cols-2 gap-2"><div><label class="font-bold text-slate-700 block mb-1">Categoria</label><select name="categoria" class="w-full p-2.5 rounded-xl border border-slate-300">' + catOpts + '</select></div><div><label class="font-bold text-slate-700 block mb-1">Estoque Atual</label><input name="estoqueAtual" type="number" required value="' + editProd.estoqueAtual + '" class="w-full p-2.5 rounded-xl border border-slate-300 font-bold"/></div></div><div class="grid grid-cols-2 gap-2"><div><label class="font-bold text-slate-700 block mb-1">Preço Venda (R$) *</label><input name="precoVenda" type="text" inputmode="decimal" required value="' + esc(editProd.precoVenda) + '" class="w-full p-2.5 rounded-xl border border-slate-300 font-bold"/></div><div><label class="font-bold text-slate-700 block mb-1">Preço Custo (R$)</label><input name="precoCusto" type="text" inputmode="decimal" value="' + esc(editProd.precoCusto) + '" class="w-full p-2.5 rounded-xl border border-slate-300"/></div></div><div><label class="font-bold text-slate-700 block mb-1">Compatibilidade</label><input name="compativel" type="text" value="' + esc(editProd.compativel || '') + '" class="w-full p-2.5 rounded-xl border border-slate-300"/></div><div class="flex items-center gap-2.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200">' + produtoThumbHtml(state.editProdutoImagem, editProd.nome, 'w-12 h-12') + '<label class="flex-1 py-2 px-3 rounded-xl border border-dashed border-[#1B75BC]/50 bg-white text-[#1B75BC] font-bold text-center cursor-pointer">' + (state.editProdutoImagem ? 'Trocar Imagem' : '+ Adicionar Imagem') + '<input id="input-img-edit-prod" type="file" accept="image/*" class="hidden"/></label>' + (state.editProdutoImagem ? '<button type="button" data-action="clear-edit-prod-img" class="px-2.5 py-2 rounded-xl bg-slate-200 text-slate-700 font-bold cursor-pointer">Remover</button>' : '') + '</div>' + delSec, { formId: 'form-edit-produto', dataId: editProd.id, icon: GEAR_SVG, noPrint: true });
+            html += modalShell('Configurar Produto', '<div><label class="font-bold text-slate-700 block mb-1">Nome do Produto *</label><input name="nome" type="text" required value="' + esc(editProd.nome) + '" class="w-full p-2.5 rounded-xl border border-slate-300"/></div><div class="grid grid-cols-2 gap-2"><div><label class="font-bold text-slate-700 block mb-1">Categoria</label><select name="categoria" class="w-full p-2.5 rounded-xl border border-slate-300">' + catOpts + '</select></div><div><label class="font-bold text-slate-700 block mb-1">Estoque Atual</label><input name="estoqueAtual" type="number" required value="' + editProd.estoqueAtual + '" class="w-full p-2.5 rounded-xl border border-slate-300 font-bold"/></div></div><div class="grid grid-cols-2 gap-2"><div><label class="font-bold text-slate-700 block mb-1">Preço Venda (R$) *</label><input name="precoVenda" type="text" inputmode="decimal" required value="' + esc(editProd.precoVenda) + '" class="w-full p-2.5 rounded-xl border border-slate-300 font-bold"/></div><div><label class="font-bold text-slate-700 block mb-1">Durabilidade (meses)</label><input name="durabilidadeMeses" type="number" min="0" value="' + esc(editProd.durabilidadeMeses != null ? editProd.durabilidadeMeses : 0) + '" class="w-full p-2.5 rounded-xl border border-slate-300 font-bold"/></div></div><div><label class="font-bold text-slate-700 block mb-1">Preço Custo (R$)</label><input name="precoCusto" type="text" inputmode="decimal" value="' + esc(editProd.precoCusto) + '" class="w-full p-2.5 rounded-xl border border-slate-300"/></div><div><label class="font-bold text-slate-700 block mb-1">Compatibilidade</label><input name="compativel" type="text" value="' + esc(editProd.compativel || '') + '" class="w-full p-2.5 rounded-xl border border-slate-300"/></div><div class="flex items-center gap-2.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200">' + produtoThumbHtml(state.editProdutoImagem, editProd.nome, 'w-12 h-12') + '<label class="flex-1 py-2 px-3 rounded-xl border border-dashed border-[#1B75BC]/50 bg-white text-[#1B75BC] font-bold text-center cursor-pointer">' + (state.editProdutoImagem ? 'Trocar Imagem' : '+ Adicionar Imagem') + '<input id="input-img-edit-prod" type="file" accept="image/*" class="hidden"/></label>' + (state.editProdutoImagem ? '<button type="button" data-action="clear-edit-prod-img" class="px-2.5 py-2 rounded-xl bg-slate-200 text-slate-700 font-bold cursor-pointer">Remover</button>' : '') + '</div>' + delSec, { formId: 'form-edit-produto', dataId: editProd.id, icon: GEAR_SVG, noPrint: true });
           }
         }
 
@@ -1933,16 +2048,16 @@
           pushPcAlert('Entrada Oficina • ' + num, modelo + ' (' + clienteNome + ') • Recebeu: ' + operador, 'FILA');
           state.fotosOs = []; state.mobileScreen = 'oficina'; state.reciboOsId = novaOs.id; saveDb(); render(); notify(num + ' entrou na fila por ' + operador + '!');
         } else if (form.id === 'form-novo-produto') {
-          const nome = String(fd.get('nome') || '').trim(); const categoria = String(fd.get('categoria') || 'refis'); const venda = parseMoneyInput(fd.get('precoVenda')); const custo = parseMoneyInput(fd.get('precoCusto')); const estoque = Math.max(0, parseInt(String(fd.get('estoqueAtual') || '0'), 10) || 0); const comp = String(fd.get('compativel') || '').trim();
+          const nome = String(fd.get('nome') || '').trim(); const categoria = String(fd.get('categoria') || 'refis'); const venda = parseMoneyInput(fd.get('precoVenda')); const custo = parseMoneyInput(fd.get('precoCusto')); const estoque = Math.max(0, parseInt(String(fd.get('estoqueAtual') || '0'), 10) || 0); const durMeses = Math.max(0, parseInt(String(fd.get('durabilidadeMeses') || '0'), 10) || 0); const comp = String(fd.get('compativel') || '').trim();
           if (!nome || venda <= 0) return;
-          state.db.produtos.unshift({ id: 'p-' + Date.now(), nome, categoria, compativel: comp, precoCusto: custo, precoVenda: venda, estoqueAtual: estoque, estoqueMinimo: 4, imagem: state.novoProdutoImagem || '' });
+          state.db.produtos.unshift({ id: 'p-' + Date.now(), nome, categoria, compativel: comp, precoCusto: custo, precoVenda: venda, estoqueAtual: estoque, estoqueMinimo: 4, durabilidadeMeses: durMeses, imagem: state.novoProdutoImagem || '' });
           state.novoProdutoImagem = '';
-          addAudit('produto', 'CRIOU PRODUTO', 'Administrador', '"' + nome + '" (' + categoria + ') • ' + brl(venda) + ' • Estoque: ' + estoque);
+          addAudit('produto', 'CRIOU PRODUTO', 'Administrador', '"' + nome + '" (' + categoria + ') • ' + brl(venda) + ' • Durabilidade: ' + durMeses + 'm • Estoque: ' + estoque);
           saveDb(); render(); notify('Produto "' + nome + '" lançado!');
         } else if (form.id === 'form-edit-produto') {
-          const id = form.dataset.id; const nome = String(fd.get('nome') || '').trim(); const categoria = String(fd.get('categoria') || 'refis'); const venda = parseMoneyInput(fd.get('precoVenda')); const custo = parseMoneyInput(fd.get('precoCusto')); const est = Math.max(0, parseInt(String(fd.get('estoqueAtual') || '0'), 10) || 0); const comp = String(fd.get('compativel') || '').trim();
-          state.db.produtos = state.db.produtos.map((p) => (p.id === id ? { ...p, nome, categoria, precoVenda: venda, precoCusto: custo, estoqueAtual: est, compativel: comp, imagem: state.editProdutoImagem || '' } : p));
-          addAudit('produto', 'EDITOU PRODUTO', 'Administrador', '"' + nome + '" • Valor: ' + brl(venda) + ' • Estoque: ' + est + ' un.');
+          const id = form.dataset.id; const nome = String(fd.get('nome') || '').trim(); const categoria = String(fd.get('categoria') || 'refis'); const venda = parseMoneyInput(fd.get('precoVenda')); const custo = parseMoneyInput(fd.get('precoCusto')); const est = Math.max(0, parseInt(String(fd.get('estoqueAtual') || '0'), 10) || 0); const durMeses = Math.max(0, parseInt(String(fd.get('durabilidadeMeses') || '0'), 10) || 0); const comp = String(fd.get('compativel') || '').trim();
+          state.db.produtos = state.db.produtos.map((p) => (p.id === id ? { ...p, nome, categoria, precoVenda: venda, precoCusto: custo, estoqueAtual: est, durabilidadeMeses: durMeses, compativel: comp, imagem: state.editProdutoImagem || '' } : p));
+          addAudit('produto', 'EDITOU PRODUTO', 'Administrador', '"' + nome + '" • Valor: ' + brl(venda) + ' • Durabilidade: ' + durMeses + 'm • Estoque: ' + est + ' un.');
           state.editProdutoId = null; state.editProdutoImagem = ''; state.confirmDeleteProdId = null; saveDb(); render(); notify('Produto "' + nome + '" atualizado!');
         } else if (form.id === 'form-agendar-visita') {
           const clienteNome = String(fd.get('clienteNome') || '').trim(); const clienteWhatsapp = String(fd.get('clienteWhatsapp') || '').replace(/\D/g, ''); const clienteDoc = String(fd.get('clienteDoc') || '').trim(); const empresaNome = String(fd.get('empresaNome') || '').trim(); const endereco = String(fd.get('endereco') || '').trim(); const tipoServico = String(fd.get('tipoServico') || '').trim(); const data = String(fd.get('data') || ''); const horario = String(fd.get('horario') || ''); const valorServico = parseMoneyInput(fd.get('valorServico')); const tecnico = String(fd.get('tecnicoResponsavel') || ''); const obs = String(fd.get('observacoes') || '').trim(); const pgtoPrev = String(fd.get('formaPagamentoPrevista') || '').trim(); const pgtoVenc = pgtoPrev === 'boleto' ? String(fd.get('pagamentoVencimento') || getDateOffsetStr(5)).trim() : '';
@@ -2026,7 +2141,22 @@
         const act = el.getAttribute('data-action'); const id = el.getAttribute('data-id');
 
         if (act === 'sync-now') syncFromCloud(true);
-        else if (act === 'subir-mesa-os') {
+        else if (act === 'filter-lembrete-pc') {
+          state.filtroLembretePc = el.getAttribute('data-filtro') || 'todos';
+          render();
+        } else if (act === 'whats-lembrete') {
+          const lem = (state.db.lembretesTroca || []).find((l) => l.id === id);
+          if (!lem) return;
+          openWhatsAppDireto(lem.clienteWhatsapp || '', buildLembreteWhatsMsg(lem));
+        } else if (act === 'marcar-lembrete-avisado') {
+          const nowIso = new Date().toISOString();
+          state.db.lembretesTroca = (state.db.lembretesTroca || []).map((l) =>
+            l.id === id ? { ...l, avisado: true, avisadoEm: nowIso } : l
+          );
+          saveDb();
+          render();
+          notify('Lembrete marcado como avisado!');
+        } else if (act === 'subir-mesa-os') {
           const os = state.db.ordensServico.find((o) => o.id === id);
           if (!os) return;
           const operador = getOperadorNome();
@@ -2073,7 +2203,7 @@
           const prod = state.db.produtos.find((p) => p.id === chosenId); if (!prod) return;
           const ex = state.agendarExtItens.find((i) => i.produtoId === prod.id);
           if (ex) ex.qtd += addQtd;
-          else state.agendarExtItens.push({ produtoId: prod.id, nome: prod.nome, categoria: prod.categoria, qtd: addQtd, unitario: prod.precoVenda });
+          else state.agendarExtItens.push({ produtoId: prod.id, nome: prod.nome, categoria: prod.categoria, qtd: addQtd, unitario: prod.precoVenda, durabilidadeMeses: prod.durabilidadeMeses || 0 });
           state.agendarExtQtd = 1;
           render();
         } else if (act === 'ag-ext-inc') {
@@ -2119,31 +2249,40 @@
         } else if (act === 'ask-zerar-caixa') {
           state.confirmAction = {
             type: 'zerar-caixa',
-            titulo: 'Zerar Caixa e Recebimentos?',
-            mensagem: 'Isso vai zerar as vendas do balcão, os recebimentos de serviços externos, os alertas ao vivo e o histórico de auditoria (produtos e equipe continuam salvos).',
+            titulo: 'Tem certeza que deseja zerar o caixa?',
+            mensagem: 'Tem certeza que quer zerar as vendas do balcão, os recebimentos de serviços externos e os alertas ao vivo? (Os lembretes de troca de filtro, produtos e equipe continuam salvos.)',
             botaoTexto: 'Sim, Zerar Caixa'
           };
           render();
-        } else if (act === 'del-audit-item') { state.db.auditoria = state.db.auditoria.filter((a) => a.id !== id); saveDb(); render(); notify('Registro removido do histórico.'); }
-        else if (act === 'ask-clear-audit') { state.confirmAction = { type: 'clear-audit', filtro: state.filtroAuditPc, titulo: state.filtroAuditPc === 'todos' ? 'Limpar Todo o Histórico?' : 'Limpar Histórico Filtrado?', mensagem: state.filtroAuditPc === 'todos' ? 'Todos os registros da auditoria serão apagados permanentemente da nuvem.' : 'Todos os registros da categoria selecionada serão apagados permanentemente.', botaoTexto: 'Sim, Limpar' }; render(); }
-        else if (act === 'del-alerta') { state.db.alertasAoVivo = state.db.alertasAoVivo.filter((al) => al.id !== id); saveDb(); render(); notify('Alerta removido.'); }
-        else if (act === 'ask-clear-alertas') { state.confirmAction = { type: 'clear-alertas', titulo: 'Limpar Todos os Alertas?', mensagem: 'A lista de alertas e pagamentos ao vivo será esvaziada.', botaoTexto: 'Sim, Limpar Alertas' }; render(); }
-        else if (act === 'ask-del-os') { const a = state.db.ordensServico.find((o) => o.id === id); if (a) { state.confirmAction = { type: 'del-os', id: a.id, titulo: 'Excluir ' + a.numero + '?', mensagem: 'Deseja apagar permanentemente a OS de ' + a.clienteNome + ' (' + a.modelo + ')?', botaoTexto: 'Sim, Excluir OS' }; render(); } }
-        else if (act === 'ask-del-visita') { const v = state.db.visitas.find((x) => x.id === id); if (v) { state.confirmAction = { type: 'del-visita', id: v.id, titulo: 'Excluir ' + (v.numeroOs || 'Visita') + '?', mensagem: 'Deseja apagar permanentemente o agendamento de ' + v.clienteNome + '?', botaoTexto: 'Sim, Excluir' }; render(); } }
+        } else if (act === 'ask-del-audit') {
+          const aud = (state.db.auditoria || []).find((a) => a.id === id);
+          if (aud) {
+            state.confirmAction = {
+              type: 'del-audit',
+              id: aud.id,
+              titulo: 'Tem certeza que quer excluir este registro?',
+              mensagem: 'Tem certeza que deseja excluir o registro "' + aud.acao + '" (' + aud.detalhe + ') da auditoria? Essa ação não pode ser desfeita.',
+              botaoTexto: 'Sim, Excluir Registro'
+            };
+            render();
+          }
+        } else if (act === 'del-alerta') { state.db.alertasAoVivo = state.db.alertasAoVivo.filter((al) => al.id !== id); saveDb(); render(); notify('Alerta removido.'); }
+        else if (act === 'ask-clear-alertas') { state.confirmAction = { type: 'clear-alertas', titulo: 'Tem certeza que quer limpar os alertas?', mensagem: 'Tem certeza que deseja limpar todos os alertas ao vivo do painel?', botaoTexto: 'Sim, Limpar Alertas' }; render(); }
+        else if (act === 'ask-del-os') { const a = state.db.ordensServico.find((o) => o.id === id); if (a) { state.confirmAction = { type: 'del-os', id: a.id, titulo: 'Tem certeza que quer excluir ' + a.numero + '?', mensagem: 'Tem certeza que deseja excluir permanentemente a ' + a.numero + ' do cliente ' + a.clienteNome + ' (' + a.modelo + ') do histórico? Essa exclusão não pode ser desfeita.', botaoTexto: 'Sim, Excluir OS' }; render(); } }
+        else if (act === 'ask-del-visita') { const v = state.db.visitas.find((x) => x.id === id); if (v) { state.confirmAction = { type: 'del-visita', id: v.id, titulo: 'Tem certeza que quer excluir ' + (v.numeroOs || 'este serviço') + '?', mensagem: 'Tem certeza que deseja excluir permanentemente o serviço ' + (v.numeroOs || '') + ' de ' + v.clienteNome + ' (' + v.tipoServico + ') do histórico? Essa exclusão não pode ser desfeita.', botaoTexto: 'Sim, Excluir Serviço' }; render(); } }
         else if (act === 'exec-confirm') {
           const ca = state.confirmAction;
           if (ca) {
             if (ca.type === 'zerar-caixa') {
               state.db.vendas = [];
               state.db.alertasAoVivo = [];
-              state.db.auditoria = [];
               state.db.visitas = state.db.visitas.map((v) => ({ ...v, pago: false, formaPagamento: null, pagoEm: null, concluidoPor: null, motivoNaoExecucao: '', naoExecutadoEm: null, naoExecutadoPor: null, status: v.status === 'concluido' || v.status === 'nao_executado' ? 'agendado' : v.status }));
               saveDb();
               notify('Caixa zerado com sucesso!');
-            } else if (ca.type === 'clear-audit') { state.db.auditoria = ca.filtro === 'todos' ? [] : state.db.auditoria.filter((a) => a.tipo !== ca.filtro); saveDb(); notify('Histórico limpo com sucesso!'); }
+            } else if (ca.type === 'del-audit') { state.db.auditoria = state.db.auditoria.filter((a) => a.id !== ca.id); saveDb(); notify('Registro excluído da auditoria.'); }
             else if (ca.type === 'clear-alertas') { state.db.alertasAoVivo = []; saveDb(); notify('Alertas limpos com sucesso!'); }
-            else if (ca.type === 'del-os') { const a = state.db.ordensServico.find((o) => o.id === ca.id); state.db.ordensServico = state.db.ordensServico.filter((o) => o.id !== ca.id); saveDb(); notify((a ? a.numero : 'OS') + ' excluída!'); }
-            else if (ca.type === 'del-visita') { const v = state.db.visitas.find((x) => x.id === ca.id); state.db.visitas = state.db.visitas.filter((x) => x.id !== ca.id); saveDb(); notify((v ? v.numeroOs : 'Agendamento') + ' excluído!'); }
+            else if (ca.type === 'del-os') { const a = state.db.ordensServico.find((o) => o.id === ca.id); state.db.ordensServico = state.db.ordensServico.filter((o) => o.id !== ca.id); saveDb(); notify((a ? a.numero : 'OS') + ' excluída do histórico!'); }
+            else if (ca.type === 'del-visita') { const v = state.db.visitas.find((x) => x.id === ca.id); state.db.visitas = state.db.visitas.filter((x) => x.id !== ca.id); saveDb(); notify((v ? v.numeroOs : 'Serviço') + ' excluído do histórico!'); }
           }
           state.confirmAction = null; render();
         } else if (act === 'trigger-install') {
@@ -2272,7 +2411,7 @@
           if (prod.estoqueAtual <= 0) { notify('Produto "' + prod.nome + '" sem estoque na loja.'); return; }
           const ex = state.extItensDraft.find((i) => i.produtoId === prod.id);
           if (ex) { if (ex.qtd < prod.estoqueAtual) ex.qtd += 1; else { notify('Limite do estoque atual (' + prod.estoqueAtual + ' un.) atingido.'); return; } }
-          else state.extItensDraft.push({ produtoId: prod.id, nome: prod.nome, categoria: prod.categoria, qtd: 1, unitario: prod.precoVenda });
+          else state.extItensDraft.push({ produtoId: prod.id, nome: prod.nome, categoria: prod.categoria, qtd: 1, unitario: prod.precoVenda, durabilidadeMeses: prod.durabilidadeMeses || 0 });
           render();
         } else if (act === 'ext-item-inc') {
           const prod = state.db.produtos.find((p) => p.id === id); const item = state.extItensDraft.find((i) => i.produtoId === id);
@@ -2299,6 +2438,7 @@
           const mLabel = METODO_PAGAMENTO_LABEL[metodoFinal] || metodoFinal.toUpperCase();
           const nowIso = new Date().toISOString();
           state.db.visitas = state.db.visitas.map((v) => (v.id === id ? { ...v, pago: true, status: 'concluido', itensVenda: itensParaBaixa, formaPagamento: metodoFinal, pagoEm: nowIso, concluidoPor: operador } : v));
+          registrarLembretesDeTroca(vis, itensParaBaixa, nowIso);
           state.calSelectedDate = toYmdFromAny(nowIso) || getTodayDateStr();
           state.calMonthYm = state.calSelectedDate.slice(0, 7);
           const itensTxt = itensParaBaixa.length ? ' • Itens baixados: ' + itensParaBaixa.map((i) => i.qtd + 'x ' + i.nome).join(', ') : ' • Sem itens de estoque';
